@@ -15,6 +15,7 @@ const getElementLeft = (element: SceneElement): number => {
   if (
     element.type === "rectangle" ||
     element.type === "circle" ||
+    element.type === "sticky" ||
     element.type === "image" ||
     element.type === "svg" ||
     element.type === "draw" ||
@@ -30,6 +31,7 @@ const getElementTop = (element: SceneElement): number => {
   if (
     element.type === "rectangle" ||
     element.type === "circle" ||
+    element.type === "sticky" ||
     element.type === "image" ||
     element.type === "svg" ||
     element.type === "draw" ||

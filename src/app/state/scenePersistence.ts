@@ -1,4 +1,5 @@
 import type { SceneElement } from "../../core/elements";
+import { isLineCap } from "../../core/elements";
 import {
   initScene,
   type Scene,
@@ -19,6 +20,7 @@ const normalizeElement = (element: SceneElement): SceneElement => {
       assetId: normalizeGroupId(element.assetId),
       flipX: element.flipX === true,
       flipY: element.flipY === true,
+      frame: element.frame === true,
       src: typeof element.src === "string" ? element.src : "",
       naturalWidth:
         typeof element.naturalWidth === "number" &&
@@ -67,6 +69,7 @@ const normalizeElement = (element: SceneElement): SceneElement => {
           : 1,
       strokeStyle:
         element.strokeStyle === "dashed" ||
+        element.strokeStyle === "dotted" ||
         element.strokeStyle === "none" ||
         element.strokeStyle === "solid"
           ? element.strokeStyle
@@ -79,6 +82,72 @@ const normalizeElement = (element: SceneElement): SceneElement => {
         typeof element.height === "number" && Number.isFinite(element.height)
           ? Math.max(1, element.height)
           : 24,
+    };
+  }
+
+  if (element.type === "sticky") {
+    return {
+      ...element,
+      groupId: normalizeGroupId(element.groupId),
+      fillStyle:
+        element.fillStyle === "none" || element.fillStyle === "hachure"
+          ? element.fillStyle
+          : "solid",
+      fill:
+        typeof element.fill === "string" && element.fill.trim().length > 0
+          ? element.fill
+          : "#ffd84d",
+      stroke:
+        typeof element.stroke === "string" && element.stroke.trim().length > 0
+          ? element.stroke
+          : "#cccccc",
+      strokeWidth:
+        typeof element.strokeWidth === "number" && Number.isFinite(element.strokeWidth)
+          ? Math.max(0, element.strokeWidth)
+          : 1,
+      strokeStyle:
+        element.strokeStyle === "dashed" ||
+        element.strokeStyle === "dotted" ||
+        element.strokeStyle === "solid"
+          ? element.strokeStyle
+          : "none",
+      tilt:
+        typeof element.tilt === "number" && Number.isFinite(element.tilt)
+          ? element.tilt
+          : 0,
+      createdAt:
+        typeof element.createdAt === "number" && Number.isFinite(element.createdAt)
+          ? element.createdAt
+          : 0,
+      text: typeof element.text === "string" ? element.text : "",
+      fontFamily:
+        typeof element.fontFamily === "string"
+          ? element.fontFamily
+          : "Shantell Sans, sans-serif",
+      fontSize:
+        typeof element.fontSize === "number" && Number.isFinite(element.fontSize)
+          ? element.fontSize
+          : 22,
+      fontWeight:
+        typeof element.fontWeight === "string" ? element.fontWeight : "500",
+      fontStyle: element.fontStyle === "italic" ? "italic" : "normal",
+      color: typeof element.color === "string" ? element.color : "#3d2b12",
+      textAlign:
+        element.textAlign === "left" ||
+        element.textAlign === "center" ||
+        element.textAlign === "right" ||
+        element.textAlign === "start" ||
+        element.textAlign === "end"
+          ? element.textAlign
+          : "left",
+      width:
+        typeof element.width === "number" && Number.isFinite(element.width)
+          ? Math.max(48, element.width)
+          : 188,
+      height:
+        typeof element.height === "number" && Number.isFinite(element.height)
+          ? Math.max(48, element.height)
+          : 168,
     };
   }
 
@@ -156,22 +225,10 @@ const normalizeElement = (element: SceneElement): SceneElement => {
   }
 
   if (element.type === "line") {
-    const normalizedStartCap =
-      element.startCap === "line arrow" ||
-      element.startCap === "triangle arrow" ||
-      element.startCap === "inverted triangle" ||
-      element.startCap === "circular arrow" ||
-      element.startCap === "diamond arrow"
-        ? element.startCap
-        : "none";
-    const normalizedEndCap =
-      element.endCap === "line arrow" ||
-      element.endCap === "triangle arrow" ||
-      element.endCap === "inverted triangle" ||
-      element.endCap === "circular arrow" ||
-      element.endCap === "diamond arrow"
-        ? element.endCap
-        : "none";
+    const normalizedStartCap = isLineCap(element.startCap)
+      ? element.startCap
+      : "none";
+    const normalizedEndCap = isLineCap(element.endCap) ? element.endCap : "none";
 
     return {
       ...element,
@@ -182,6 +239,10 @@ const normalizeElement = (element: SceneElement): SceneElement => {
         Number.isFinite(element.strokeWidth)
           ? Math.max(1, element.strokeWidth)
           : 2,
+      strokeStyle:
+        element.strokeStyle === "dashed" || element.strokeStyle === "dotted"
+          ? element.strokeStyle
+          : "solid",
       startCap: normalizedStartCap,
       endCap: normalizedEndCap,
       controlPoint:
@@ -440,6 +501,47 @@ const normalizeSceneSettings = (
   return nextSettings;
 };
 
+export const normalizeScene = (
+  parsed: Partial<Scene>,
+  { legacyImageFrames = false }: { legacyImageFrames?: boolean } = {},
+): Scene => {
+  const baseScene = initScene();
+  const camera = parsed.camera;
+  const nextSettings = normalizeSceneSettings(parsed.settings, baseScene.settings);
+  const nextScene: Scene = {
+    ...baseScene,
+    elements: Array.isArray(parsed.elements)
+      ? (parsed.elements as SceneElement[]).map(normalizeElement)
+      : baseScene.elements,
+    selectedId: typeof parsed.selectedId === "string" ? parsed.selectedId : null,
+    selectedIds: Array.isArray(parsed.selectedIds)
+      ? parsed.selectedIds.filter((id): id is string => typeof id === "string")
+      : [],
+    camera:
+      camera &&
+      typeof camera.x === "number" &&
+      typeof camera.y === "number" &&
+      typeof camera.zoom === "number"
+        ? camera
+        : baseScene.camera,
+    settings: {
+      ...baseScene.settings,
+      ...nextSettings,
+      imageFramesInitialized: true,
+    },
+  };
+
+  if (legacyImageFrames) {
+    nextScene.elements = nextScene.elements.map((element) =>
+      element.type === "image" ? { ...element, frame: true } : element,
+    );
+  }
+  if (nextScene.selectedIds.length === 0 && nextScene.selectedId) {
+    nextScene.selectedIds = [nextScene.selectedId];
+  }
+  return nextScene;
+};
+
 export const loadInitialScene = (): Scene => {
   const baseScene = initScene();
 
@@ -447,52 +549,18 @@ export const loadInitialScene = (): Scene => {
     const rawScene = localStorage.getItem(SCENE_STORAGE_KEY);
     if (rawScene) {
       const parsed = JSON.parse(rawScene) as Partial<Scene>;
-      const camera = parsed.camera;
-      const nextSettings = normalizeSceneSettings(
-        parsed.settings,
-        baseScene.settings,
-      );
-
-      const nextScene: Scene = {
-        ...baseScene,
-        elements: Array.isArray(parsed.elements)
-          ? (parsed.elements as SceneElement[]).map(normalizeElement)
-          : baseScene.elements,
-        selectedId:
-          typeof parsed.selectedId === "string" ? parsed.selectedId : null,
-        selectedIds: Array.isArray(parsed.selectedIds)
-          ? parsed.selectedIds.filter(
-              (id): id is string => typeof id === "string",
-            )
-          : [],
-        camera:
-          camera &&
-          typeof camera.x === "number" &&
-          typeof camera.y === "number" &&
-          typeof camera.zoom === "number"
-            ? camera
-            : baseScene.camera,
-        settings: {
-          ...baseScene.settings,
-          ...nextSettings,
-        },
-      };
-
-      if (nextScene.selectedIds.length === 0 && nextScene.selectedId) {
-        nextScene.selectedIds = [nextScene.selectedId];
-      }
-
-      return nextScene;
+      const sourceSettings = isPlainObject(parsed.settings) ? parsed.settings : null;
+      return normalizeScene(parsed, {
+        legacyImageFrames:
+          !sourceSettings ||
+          !Object.prototype.hasOwnProperty.call(sourceSettings, "imageFramesInitialized"),
+      });
     }
 
     const rawSettings = localStorage.getItem(SETTINGS_STORAGE_KEY);
-    if (!rawSettings) {
-      return baseScene;
-    }
-
+    if (!rawSettings) return baseScene;
     const parsed = JSON.parse(rawSettings) as unknown;
     const nextSettings = normalizeSceneSettings(parsed, baseScene.settings);
-
     return updateSceneSettings(baseScene, nextSettings);
   } catch {
     return baseScene;

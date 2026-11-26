@@ -8,7 +8,10 @@ import type {
 import type {
   CircleElement,
   LineCap,
+  LineStrokeStyle,
   RectangleElement,
+  ShapeStrokeStyle,
+  StickyElement,
   TextElement,
 } from "@core/elements";
 import type { LocaleMessages } from "@shared/i18n";
@@ -47,6 +50,7 @@ export interface ElementBounds {
 
 export interface CanvasViewProps {
   scene: Scene;
+  markerDarkMode?: boolean;
   showDefaultEmptyState?: boolean;
   strokeColors: readonly string[];
   shapeColors: readonly [readonly string[], readonly string[]];
@@ -113,7 +117,7 @@ export interface CanvasViewProps {
   onElementsOpacityChange: (ids: string[], opacity: number) => void;
   onShapeStrokeColorChange: (ids: string[], strokeColor: string) => void;
   onShapeStrokeWidthChange: (ids: string[], strokeWidth: number) => void;
-  onShapeStrokeStyleChange: (ids: string[], strokeStyle: "solid" | "dashed" | "none") => void;
+  onShapeStrokeStyleChange: (ids: string[], strokeStyle: ShapeStrokeStyle) => void;
   onDrawDefaultStrokeColorChange: (
     drawMode: "draw" | "marker" | "quill",
     strokeColor: string,
@@ -122,6 +126,7 @@ export interface CanvasViewProps {
     drawMode: "draw" | "marker" | "quill",
     strokeWidth: number,
   ) => void;
+  onLineStrokeStyleChange: (ids: string[], strokeStyle: LineStrokeStyle) => void;
   onLineStartCapChange: (ids: string[], startCap: LineCap) => void;
   onLineEndCapChange: (ids: string[], endCap: LineCap) => void;
   onLineEditStart: () => void;
@@ -137,6 +142,7 @@ export interface CanvasViewProps {
     },
   ) => void;
   onRectangleBorderRadiusChange: (ids: string[], borderRadius: number) => void;
+  onImageFrameChange: (ids: string[], frame: boolean) => void;
   onGroupResizeStart: (
     handle: ResizeHandle,
     pointerX: number,
@@ -189,7 +195,11 @@ export interface EditingTextState {
   >;
 }
 
-export type EditableElement = TextElement | RectangleElement | CircleElement;
+export type EditableElement =
+  | TextElement
+  | RectangleElement
+  | CircleElement
+  | StickyElement;
 
 export interface MarqueeSelection {
   startX: number;
@@ -203,6 +213,7 @@ export type RichTextLeaf = {
   bold?: boolean;
   italic?: boolean;
   strikethrough?: boolean;
+  underline?: boolean;
 };
 
 export type RichTextParagraph = {

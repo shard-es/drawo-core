@@ -1,3 +1,4 @@
+import type { ShapeStrokeStyle } from "./strokeStyle";
 import { rotatePointAroundCenter } from "./mathUtils";
 
 export interface CircleElement {
@@ -14,7 +15,7 @@ export interface CircleElement {
   stroke: string;
   opacity: number;
   strokeWidth: number;
-  strokeStyle: "solid" | "dashed" | "none";
+  strokeStyle: ShapeStrokeStyle;
 
   text: string;
   fontFamily: string;

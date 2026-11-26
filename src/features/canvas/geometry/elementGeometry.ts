@@ -16,13 +16,19 @@ export const getLineCapPadding = (
     cap === "line arrow" ||
     cap === "triangle arrow" ||
     cap === "inverted triangle" ||
-    cap === "diamond arrow"
+    cap === "diamond arrow" ||
+    cap === "triangle outline" ||
+    cap === "diamond outline"
   ) {
     return Math.max(12, strokeWidth * 2);
   }
 
-  if (cap === "circular arrow") {
+  if (cap === "circular arrow" || cap === "circle outline") {
     return Math.max(9, strokeWidth * 1.2);
+  }
+
+  if (cap === "round dot" || cap === "bar") {
+    return Math.max(7, strokeWidth * 1.4);
   }
 
   return 0;

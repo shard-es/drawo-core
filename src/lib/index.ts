@@ -9,10 +9,14 @@ export type {
 } from "./types";
 export type { ResolvedTheme } from "./theme";
 
+export { Timer, MusicBar } from "./optional";
+
 export {
   DrawoTopBar,
   DefaultTopBarRight,
   DefaultMenuBar,
+  DefaultTimer,
+  DefaultMusicBar,
   DefaultSidebarLauncher,
 } from "./components/DrawoTopBar";
 export type { DrawoTopBarProps } from "./components/DrawoTopBar";

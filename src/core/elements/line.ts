@@ -1,10 +1,24 @@
-export type LineCap =
-  | "none"
-  | "line arrow"
-  | "triangle arrow"
-  | "inverted triangle"
-  | "circular arrow"
-  | "diamond arrow";
+import type { LineStrokeStyle } from "./strokeStyle";
+
+export const LINE_CAPS = [
+  "none",
+  "line arrow",
+  "triangle arrow",
+  "inverted triangle",
+  "circular arrow",
+  "diamond arrow",
+  "triangle outline",
+  "diamond outline",
+  "circle outline",
+  "round dot",
+  "bar",
+] as const;
+
+export type LineCap = (typeof LINE_CAPS)[number];
+
+export const isLineCap = (value: unknown): value is LineCap =>
+  typeof value === "string" &&
+  (LINE_CAPS as readonly string[]).includes(value);
 
 export interface LineElement {
   id: string;
@@ -18,9 +32,10 @@ export interface LineElement {
   stroke: string;
   strokeWidth: number;
   opacity: number;
-  strokeStyle: "solid" | "dashed";
+  strokeStyle: LineStrokeStyle;
   startCap: LineCap;
   endCap: LineCap;
+  connection?: { from: string; to: string };
   controlPoint?: {
     x: number;
     y: number;
@@ -47,13 +62,19 @@ export const getLineCapPadding = (
     cap === "line arrow" ||
     cap === "triangle arrow" ||
     cap === "inverted triangle" ||
-    cap === "diamond arrow"
+    cap === "diamond arrow" ||
+    cap === "triangle outline" ||
+    cap === "diamond outline"
   ) {
     return Math.max(8, strokeWidth * 1.5);
   }
 
-  if (cap === "circular arrow") {
+  if (cap === "circular arrow" || cap === "circle outline") {
     return Math.max(4, strokeWidth * 0.75);
+  }
+
+  if (cap === "round dot" || cap === "bar") {
+    return Math.max(5, strokeWidth);
   }
 
   return 0;

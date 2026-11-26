@@ -7,20 +7,18 @@
     "snapToGrid": "Ajustar a cuadrícula",
     "smartGuides": "Guías de alineación",
     "quillDrawOptimizations": "Optimización del trazo de pluma",
-    "shapeRecognition": "Reconocimiento de formas",
     "theme": "Tema",
     "themes": "Temas...",
     "language": "Idioma",
-    "quickActions": "Acciones rápidas",
     "clearCanvas": "Vaciar canvas",
     "saveProject": "Guardar en... (.drawo)",
     "exportProject": "Exportar imagen",
     "openProject": "Abrir (.drawo)",
+    "home": "Volver al estudio",
+    "renameProject": "Renombrar proyecto",
     "zenMode": "Modo zen",
     "presentationMode": "Modo presentación",
     "colorProfile": "Perfil de color",
-    "home": "Ir al inicio",
-    "renameProject": "Renombrar proyecto...",
 
     "file": "Archivo",
     "edit": "Editar",
@@ -29,14 +27,30 @@
     "text": "Texto",
     "organize": "Organizar",
     "settings": "Preferencias",
-    "donate": "Donar",
     "organizeActions": {
       "alignLeft": "Alinear a la izquierda",
       "alignCenter": "Centrar horizontalmente",
       "alignRight": "Alinear a la derecha",
       "alignTop": "Alinear arriba",
       "alignMiddle": "Centrar verticalmente",
-      "alignBottom": "Alinear abajo"
+      "alignBottom": "Alinear abajo",
+      "distributeHorizontal": "Distribuir horizontalmente",
+      "distributeVertical": "Distribuir verticalmente"
+    },
+    "commands": {
+      "newCanvas": "Nuevo",
+      "undo": "Deshacer",
+      "redo": "Rehacer",
+      "deselect": "Deseleccionar",
+      "zoomIn": "Acercar",
+      "zoomOut": "Alejar",
+      "zoomReset": "Zoom al 100%",
+      "fitContent": "Ajustar al contenido",
+      "fitSelection": "Ajustar a la selección",
+      "flipHorizontal": "Voltear horizontalmente",
+      "flipVertical": "Voltear verticalmente",
+      "increaseFontSize": "Aumentar tamaño",
+      "decreaseFontSize": "Reducir tamaño"
     }
   },
   "dialogs": {
@@ -59,6 +73,14 @@
       "confirm": "Vaciar",
       "cancel": "Cancelar"
     },
+    "renameProject": {
+      "title": "Renombrar proyecto",
+      "description": "Elige un nuevo nombre para este proyecto.",
+      "label": "Nombre del proyecto",
+      "placeholder": "Proyecto sin título",
+      "confirm": "Renombrar",
+      "cancel": "Cancelar"
+    },
     "openProject": {
       "title": "¿Abrir proyecto?",
       "description": "Se reemplazará el proyecto actual y se perderán los cambios no guardados.",
@@ -66,14 +88,6 @@
       "cancel": "Cancelar",
       "invalidExtension": "Solo se pueden abrir archivos .drawo",
       "invalidFile": "El archivo .drawo no es válido"
-    },
-    "renameProject": {
-      "title": "Renombrar proyecto",
-      "description": "Escribe un nombre nuevo para este proyecto.",
-      "label": "Nombre",
-      "placeholder": "Mi proyecto",
-      "confirm": "Guardar",
-      "cancel": "Cancelar"
     },
     "exportImage": {
       "title": "Exportar imagen",
@@ -105,6 +119,7 @@
     "line": "Línea",
     "quill": "Pluma",
     "laser": "Puntero láser",
+    "sticky": "Nota adhesiva",
     "marker": "Subrayador",
     "pen": "Lápiz"
   },
@@ -126,10 +141,14 @@
     "strokeWidth": "Grosor de la línea",
     "fontFamily": "Tipografía",
     "fontSize": "Tamaño de la fuente",
+    "moreFonts": "Más tipografías",
+    "fontCount": "{count} tipografías",
     "bold": "Negrita",
     "italic": "Cursiva",
     "strikethrough": "Tachado",
     "strokeColor": "Color de la línea",
+    "strokeStyle": "Estilo de línea",
+    "strokeNone": "Ninguno",
     "fillColor": "Color de relleno",
     "fillStyle": "Estilo de relleno",
     "opacity": "Opacidad",
@@ -137,14 +156,23 @@
     "startLineCap": "Punto de inicio",
     "endLineCap": "Punto final",
     "textAlignDirection": {
-      "left": "Left",
-      "center": "Center",
-      "right": "Right"
+      "left": "Izquierda",
+      "center": "Centro",
+      "right": "Derecha"
     },
-    "textColor": "Color del texto"
+    "textColor": "Color del texto",
+    "imageFrame": "Marco",
+    "imageSquare": "Sin marco"
+  },
+  "panels": {
+    "playing": "(reproduciendo)",
+    "music": "Música",
+    "timer": "Cuenta atrás"
   },
   "canvas": {
     "newText": "Nuevo texto",
+    "newSticky": "Nota",
+    "stickyPlaceholder": "Doble clic para escribir",
     "tagline": "Tus dibujos se guardan localmente en el almacenamiento de tu navegador.",
     "themes": {
       "light": "Claro",

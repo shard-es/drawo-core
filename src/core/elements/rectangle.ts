@@ -1,4 +1,6 @@
+import type { ShapeStrokeStyle } from "./strokeStyle";
 import { rotatePointAroundCenter } from "./mathUtils";
+import { isPolygonKind, pointInPolygon, polygonPoints, type PolygonKind } from "./polygon";
 
 export interface RectangleElement {
   id: string;
@@ -10,12 +12,13 @@ export interface RectangleElement {
   width: number;
   height: number;
   borderRadius: number;
+  shapeKind?: PolygonKind;
   fillStyle: "solid" | "hachure" | "none";
   fill: string;
   opacity: number;
   stroke: string;
   strokeWidth: number;
-  strokeStyle: "solid" | "dashed" | "none";
+  strokeStyle: ShapeStrokeStyle;
 
   text: string;
   fontFamily: string;
@@ -40,6 +43,12 @@ export const hitTestRectangle = (
     centerY,
     (-rect.rotation * Math.PI) / 180,
   );
+
+  if (isPolygonKind(rect.shapeKind)) {
+    return pointInPolygon(polygonPoints(rect.shapeKind),
+      (pointInLocal.x - rect.x) / rect.width,
+      (pointInLocal.y - rect.y) / rect.height);
+  }
 
   return (
     pointInLocal.x >= rect.x &&

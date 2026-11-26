@@ -7,14 +7,94 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react";
-import type { LocaleCode, LocaleMessages } from "@shared/i18n";
-import { isLocaleCode, LANG_NAMES } from "@shared/i18n";
+import type { LocaleMessages } from "@shared/i18n";
+import type { SceneElement } from "@core/elements";
 import {
   alignSelectedElements,
+  distributeSelectedElements,
+  duplicateSelectedElements,
+  flipSelectedElements,
+  getElementsWorldBounds,
+  groupSelectedElements,
+  pasteElementsIntoScene,
+  removeSelectedElement,
+  reorderSelectedElements,
+  selectElement,
+  selectElements,
   type Scene,
+  ungroupSelectedElements,
   updateSceneSettings,
+  updateTextElementsFontFamily,
+  updateTextElementsFontSize,
+  updateTextElementsFontStyle,
+  updateTextElementsFontWeight,
+  updateTextElementsTextAlign,
 } from "@core/scene";
-import { MenuIcon } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowDownToLine,
+  ArrowDownToSquare,
+  ArrowUp,
+  ArrowUpToLine,
+  ArrowUturnCcwLeft,
+  ArrowUturnCwRight,
+  ArrowsExpand,
+  ArrowsExpandHorizontal,
+  ArrowsExpandVertical,
+  Bars,
+  Bold,
+  BroomMotion,
+  ChevronsExpandUpRight,
+  Circles5Random,
+  Code,
+  Copy,
+  CopyPlus,
+  Cubes3,
+  Cup,
+  Dots9,
+  Eye,
+  File,
+  FilePlus,
+  FolderOpen,
+  Font,
+  Frame,
+  House,
+  Gear,
+  Heading,
+  Italic,
+  LayoutCells,
+  LayoutHeaderCursor,
+  Magnifier,
+  MagnifierMinus,
+  MagnifierPlus,
+  Minus,
+  Molecule,
+  ObjectAlignJustifyHorizontal,
+  ObjectAlignJustifyVertical,
+  ObjectsAlignBottom,
+  ObjectsAlignCenterHorizontal,
+  ObjectsAlignCenterVertical,
+  ObjectsAlignLeft,
+  ObjectsAlignRight,
+  ObjectsAlignTop,
+  Pencil,
+  PencilToLine,
+  PencilToSquare,
+  Picture,
+  Plus,
+  Rectangles4,
+  Route,
+  Scissors,
+  Sparkles,
+  SquareDashedCircle,
+  Text,
+  TextAlignCenter,
+  TextAlignLeft,
+  TextAlignRight,
+  TrashBin,
+  VectorSquare,
+  Xmark,
+} from "@gravity-ui/icons";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -29,40 +109,6 @@ import {
   DropdownMenuTrigger,
 } from "@shared/ui/dropdown-menu";
 import {
-  ArrowDownToSquare,
-  BroomMotion,
-  ChevronsExpandUpRight,
-  CrownDiamond,
-  Cup,
-  Dots9,
-  Eye,
-  File,
-  FolderOpen,
-  Gear,
-  Globe,
-  LayoutCells,
-  LayoutHeaderCursor,
-  LogoGithub,
-  Molecule,
-  ObjectsAlignBottom,
-  ObjectsAlignCenterHorizontal,
-  ObjectsAlignCenterVertical,
-  ObjectsAlignLeft,
-  ObjectsAlignRight,
-  ObjectsAlignTop,
-  House,
-  PencilToLine,
-  PencilToSquare,
-  Picture,
-  Rectangles4,
-  Route,
-  SquareDashedCircle,
-  Text,
-  Thunderbolt,
-  VectorSquare,
-  Shapes3,
-} from "@gravity-ui/icons";
-import {
   Dialog,
   DialogClose,
   DialogContent,
@@ -71,13 +117,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@shared/ui/dialog";
-import { Alt } from "@shared/lib/platform/macShortcuts";
-import { DiscordIcon, LaserPointerStylusIcon } from "@shared/ui/icons";
+import { Alt, Ctrl, Shift } from "@shared/lib/platform/macShortcuts";
+import {
+  MAX_CAMERA_ZOOM,
+  MIN_CAMERA_ZOOM,
+} from "@features/canvas/interaction/constants";
 import { ColorSwatchPicker } from "@shared/ui/ColorSwatchPicker";
-import { Input } from "@shared/ui/input";
 import { Slider } from "@shared/ui/slider";
 import { Switch } from "@shared/ui/switch";
-import { ThemeMenuSub } from "@app/theme/ThemeMenuSub";
+import { ThemeDialog } from "@app/theme/themeDialog";
+import { Input } from "@shared/ui/input";
 import type { ExportImageFormat } from "@features/workspace/exportImage";
 import {
   Select,
@@ -89,9 +138,7 @@ import {
 
 export interface MenuBarProps {
   scene: Scene;
-  locale: LocaleCode;
   messages: LocaleMessages;
-  setLocale: Dispatch<SetStateAction<LocaleCode>>;
   setScene: Dispatch<SetStateAction<Scene>>;
   setSceneWithoutHistory: Dispatch<SetStateAction<Scene>>;
   onExportProject: () => void;
@@ -108,12 +155,22 @@ export interface MenuBarProps {
   extraViewItems?: ReactNode;
   /** Extra items appended inside the Settings submenu. */
   extraSettingsItems?: ReactNode;
-  /** Custom top-level submenus inserted between Organize and the links section. */
+  /** Custom top-level submenus inserted before Settings. */
   extraMenuSections?: ReactNode;
-  /** Content rendered right before the links section (Github, Discord, Donate). */
+  /** Content rendered just before Settings. */
   beforeLinks?: ReactNode;
   /** Content rendered after Settings (at the very end of the menu). */
   afterSettings?: ReactNode;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  onCopySelection?: () => void;
+  onCutSelection?: () => void;
+  onPasteSelection?: () => void;
+  onZoomIn?: () => void;
+  onZoomOut?: () => void;
+  onZoomReset?: () => void;
   /** Current project name, shown in the rename dialog. */
   projectName?: string | null;
   /** Called when the user asks to go back to the home/studio screen. */
@@ -122,18 +179,9 @@ export interface MenuBarProps {
   onRenameProject?: (name: string) => void | Promise<void>;
 }
 
-/** Shared button visuals for dialog actions (Tailwind). */
-const DIALOG_BTN_BASE =
-  "cursor-pointer rounded-xl border-none px-[14px] py-[10px] text-[13px] font-semibold shadow-none outline-none transition-[0.1s]";
-const DIALOG_BTN_PRIMARY = `${DIALOG_BTN_BASE} bg-(--accent) text-white shadow-[0_10px_20px_rgba(var(--accent-rgb),0.25)] hover:brightness-95 dark:brightness-110`;
-const DIALOG_BTN_SECONDARY = `${DIALOG_BTN_BASE} bg-black/[0.08] text-[#111827] hover:bg-black/[0.12] dark:bg-white/[0.08] dark:text-[#f3f4f6] dark:hover:bg-white/[0.12]`;
-const DIALOG_BTN_DANGER = `${DIALOG_BTN_BASE} bg-[#ef4444] text-white shadow-[0_10px_20px_rgba(239,68,68,0.25)] hover:bg-[#dc2626] dark:shadow-[0_12px_24px_rgba(239,68,68,0.35)]`;
-
 export const MenuBar = ({
   scene,
-  locale,
   messages,
-  setLocale,
   setScene,
   setSceneWithoutHistory,
   onExportProject,
@@ -145,10 +193,21 @@ export const MenuBar = ({
   extraMenuSections,
   beforeLinks,
   afterSettings,
+  canUndo = false,
+  canRedo = false,
+  onUndo,
+  onRedo,
+  onCopySelection,
+  onCutSelection,
+  onPasteSelection,
+  onZoomIn,
+  onZoomOut,
+  onZoomReset,
   projectName,
   onGoHome,
   onRenameProject,
 }: MenuBarProps) => {
+  const [isThemeDialogOpen, setIsThemeDialogOpen] = useState(false);
   const [isClearDialogOpen, setIsClearDialogOpen] = useState(false);
   const [isRenameDialogOpen, setIsRenameDialogOpen] = useState(false);
   const [renameDraft, setRenameDraft] = useState("");
@@ -160,6 +219,7 @@ export const MenuBar = ({
   const [exportTransparentBackground, setExportTransparentBackground] =
     useState(false);
   const [isLaserPointerOpen, setIsLaserPointerOpen] = useState(false);
+  const [clearMode, setClearMode] = useState<"clear" | "new">("clear");
   const [isOpenProjectConfirmOpen, setIsOpenProjectConfirmOpen] =
     useState(false);
   const [pendingProjectFile, setPendingProjectFile] = useState<File | null>(
@@ -169,14 +229,41 @@ export const MenuBar = ({
     scene.settings.laserSettings,
   );
   const projectInputRef = useRef<HTMLInputElement | null>(null);
+  const localClipboardRef = useRef<SceneElement[] | null>(null);
   const hasElements = scene.elements.length > 0;
-  const selectedCount =
+  const selectedIds =
     scene.selectedIds.length > 0
-      ? scene.selectedIds.length
+      ? scene.selectedIds
       : scene.selectedId
-        ? 1
-        : 0;
+        ? [scene.selectedId]
+        : [];
+  const selectedCount = selectedIds.length;
   const hasSelection = selectedCount > 0;
+  const selectedElements = scene.elements.filter((element) =>
+    selectedIds.includes(element.id),
+  );
+  const textElements = selectedElements.filter(
+    (element) =>
+      element.type === "text" ||
+      element.type === "rectangle" ||
+      element.type === "circle" ||
+      element.type === "sticky",
+  );
+  const textIds = textElements.map((element) => element.id);
+  const hasTextSelection = textIds.length > 0;
+  const canGroup = selectedCount >= 2;
+  const canUngroup = selectedElements.some((element) =>
+    Boolean(element.groupId),
+  );
+  const canFlip = selectedElements.some((element) => element.type !== "text");
+  const allBold =
+    hasTextSelection &&
+    textElements.every(
+      (element) => element.fontWeight === "700" || Number(element.fontWeight) >= 600,
+    );
+  const allItalic =
+    hasTextSelection &&
+    textElements.every((element) => element.fontStyle === "italic");
 
   const handleLaserDialogOpen = (open: boolean) => {
     setIsLaserPointerOpen(open);
@@ -206,7 +293,7 @@ export const MenuBar = ({
 
   const handleClearCanvas = useCallback(() => {
     setScene((currentScene) => {
-      if (currentScene.elements.length === 0) {
+      if (currentScene.elements.length === 0 && clearMode !== "new") {
         return currentScene;
       }
 
@@ -215,10 +302,145 @@ export const MenuBar = ({
         elements: [],
         selectedId: null,
         selectedIds: [],
+        camera:
+          clearMode === "new"
+            ? { x: 0, y: 0, zoom: 1 }
+            : currentScene.camera,
       };
     });
     setIsClearDialogOpen(false);
-  }, [setScene]);
+  }, [clearMode, setScene]);
+
+  const copySelection = useCallback(() => {
+    if (onCopySelection) {
+      onCopySelection();
+      return;
+    }
+
+    if (selectedElements.length === 0) {
+      return;
+    }
+
+    localClipboardRef.current = selectedElements.map((element) => ({
+      ...element,
+    }));
+  }, [onCopySelection, selectedElements]);
+
+  const cutSelection = useCallback(() => {
+    if (onCutSelection) {
+      onCutSelection();
+      return;
+    }
+
+    copySelection();
+    setScene((currentScene) => removeSelectedElement(currentScene));
+  }, [copySelection, onCutSelection, setScene]);
+
+  const pasteSelection = useCallback(() => {
+    if (onPasteSelection) {
+      onPasteSelection();
+      return;
+    }
+
+    const elements = localClipboardRef.current;
+    if (!elements || elements.length === 0) {
+      return;
+    }
+
+    setScene((currentScene) =>
+      pasteElementsIntoScene(currentScene, elements, {
+        offsetX: 24,
+        offsetY: 24,
+      }),
+    );
+  }, [onPasteSelection, setScene]);
+
+  const frameElements = useCallback(
+    (elements: SceneElement[]) => {
+      const bounds = getElementsWorldBounds(elements);
+      if (!bounds) {
+        return;
+      }
+
+      setSceneWithoutHistory((currentScene) => {
+        const padding = 72;
+        const viewportWidth = Math.max(1, window.innerWidth);
+        const viewportHeight = Math.max(1, window.innerHeight);
+        const zoom = Math.min(
+          2,
+          MAX_CAMERA_ZOOM,
+          Math.max(
+            MIN_CAMERA_ZOOM,
+            Math.min(
+              (viewportWidth - padding * 2) / bounds.width,
+              (viewportHeight - padding * 2) / bounds.height,
+            ),
+          ),
+        );
+        const centerX = bounds.x + bounds.width / 2;
+        const centerY = bounds.y + bounds.height / 2;
+
+        return {
+          ...currentScene,
+          camera: {
+            zoom,
+            x: centerX - viewportWidth / (2 * zoom),
+            y: centerY - viewportHeight / (2 * zoom),
+          },
+        };
+      });
+    },
+    [setSceneWithoutHistory],
+  );
+
+  const zoomViewport = useCallback(
+    (direction: "in" | "out" | "reset") => {
+      if (direction === "in" && onZoomIn) {
+        onZoomIn();
+        return;
+      }
+      if (direction === "out" && onZoomOut) {
+        onZoomOut();
+        return;
+      }
+      if (direction === "reset" && onZoomReset) {
+        onZoomReset();
+        return;
+      }
+
+      setSceneWithoutHistory((currentScene) => {
+        const currentZoom = currentScene.camera.zoom;
+        const nextZoom =
+          direction === "reset"
+            ? 1
+            : Math.min(
+                MAX_CAMERA_ZOOM,
+                Math.max(
+                  MIN_CAMERA_ZOOM,
+                  currentZoom * (direction === "in" ? 1.2 : 1 / 1.2),
+                ),
+              );
+        if (nextZoom === currentZoom) {
+          return currentScene;
+        }
+
+        const centerX = window.innerWidth / 2;
+        const centerY = window.innerHeight / 2;
+        const worldX = centerX / currentZoom + currentScene.camera.x;
+        const worldY = centerY / currentZoom + currentScene.camera.y;
+
+        return {
+          ...currentScene,
+          camera: {
+            x: worldX - centerX / nextZoom,
+            y: worldY - centerY / nextZoom,
+            zoom: nextZoom,
+          },
+        };
+      });
+    },
+    [onZoomIn, onZoomOut, onZoomReset, setSceneWithoutHistory],
+  );
 
   const applyOpenProject = useCallback(
     async (file: File) => {
@@ -273,16 +495,12 @@ export const MenuBar = ({
 
   const handleRenameDialogOpen = (open: boolean) => {
     setIsRenameDialogOpen(open);
-    if (open) {
-      setRenameDraft(projectName ?? "");
-    }
+    if (open) setRenameDraft(projectName ?? "");
   };
 
   const handleRenameConfirm = async () => {
     const nextName = renameDraft.trim();
-    if (!nextName) {
-      return;
-    }
+    if (!nextName) return;
     await onRenameProject?.(nextName);
     setIsRenameDialogOpen(false);
   };
@@ -291,6 +509,7 @@ export const MenuBar = ({
     if (isExportingImage) {
       return;
     }
+
     setIsExportingImage(true);
 
     try {
@@ -317,7 +536,7 @@ export const MenuBar = ({
   ]);
 
   return (
-    <div className="z-10 flex w-fit select-none items-center justify-center gap-px rounded-xl border border-(--panel-border) bg-(--panel-bg) p-0.5 shadow-(--panel-shadow) backdrop-blur-3xl">
+    <div className="settings-bar">
       <input
         ref={projectInputRef}
         type="file"
@@ -327,11 +546,11 @@ export const MenuBar = ({
       />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button type="button" className="flex size-10 items-center justify-center rounded-xl border-none bg-transparent p-[10px] text-black shadow-none outline-none transition-[0.1s] hover:bg-[rgba(var(--text-rgb),0.1)] active:scale-95 dark:text-[#e5e7eb] [&_svg]:size-5" onClick={() => { }}>
-            <MenuIcon />
+          <button type="button" className={`tool-item`} onClick={() => { }}>
+            <Bars />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent className="drawo-menu-stagger">
+        <DropdownMenuContent>
           {onGoHome ? (
             <>
               <DropdownMenuItem onSelect={onGoHome}>
@@ -340,16 +559,29 @@ export const MenuBar = ({
               <DropdownMenuSeparator />
             </>
           ) : null}
-          <DropdownMenuItem disabled variant="accent">
-            <Thunderbolt /> {messages.menu.quickActions}
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
               <File />
               {messages.menu.file}
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent>
+              <DropdownMenuItem
+                onClick={() => {
+                  if (!hasElements) {
+                    setSceneWithoutHistory((currentScene) => ({
+                      ...currentScene,
+                      camera: { x: 0, y: 0, zoom: 1 },
+                      selectedId: null,
+                      selectedIds: [],
+                    }));
+                    return;
+                  }
+                  setClearMode("new");
+                  setIsClearDialogOpen(true);
+                }}
+              >
+                <FilePlus /> {messages.menu.commands.newCanvas}
+              </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() => {
                   projectInputRef.current?.click();
@@ -374,7 +606,10 @@ export const MenuBar = ({
               {extraFileItems}
               <DropdownMenuSeparator />
               <DropdownMenuItem
-                onClick={() => setIsClearDialogOpen(true)}
+                onClick={() => {
+                  setClearMode("clear");
+                  setIsClearDialogOpen(true);
+                }}
                 disabled={!hasElements}
               >
                 <BroomMotion /> {messages.menu.clearCanvas}
@@ -382,11 +617,102 @@ export const MenuBar = ({
             </DropdownMenuSubContent>
           </DropdownMenuSub>
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger disabled>
+            <DropdownMenuSubTrigger>
               <PencilToSquare />
               {messages.menu.edit}
             </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent></DropdownMenuSubContent>
+            <DropdownMenuSubContent>
+              <DropdownMenuItem disabled={!canUndo || !onUndo} onClick={onUndo}>
+                <ArrowUturnCcwLeft /> {messages.menu.commands.undo}
+                <div className="drawo-keybind">
+                  <span>{Ctrl()}</span>+ <span>Z</span>
+                </div>
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={!canRedo || !onRedo} onClick={onRedo}>
+                <ArrowUturnCwRight /> {messages.menu.commands.redo}
+                <div className="drawo-keybind">
+                  <span>{Ctrl()}</span>+ <span>{Shift()}</span>+ <span>Z</span>
+                </div>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem disabled={!hasSelection} onClick={cutSelection}>
+                <Scissors /> {messages.contextMenu.cut}
+                <div className="drawo-keybind">
+                  <span>{Ctrl()}</span>+ <span>X</span>
+                </div>
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={!hasSelection} onClick={copySelection}>
+                <Copy /> {messages.contextMenu.copy}
+                <div className="drawo-keybind">
+                  <span>{Ctrl()}</span>+ <span>C</span>
+                </div>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={pasteSelection}>
+                <ArrowDownToLine /> {messages.contextMenu.paste}
+                <div className="drawo-keybind">
+                  <span>{Ctrl()}</span>+ <span>V</span>
+                </div>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                disabled={!hasSelection}
+                onClick={() => {
+                  setScene((currentScene) => duplicateSelectedElements(currentScene));
+                }}
+              >
+                <CopyPlus /> {messages.contextMenu.duplicate}
+                <div className="drawo-keybind">
+                  <span>{Ctrl()}</span>+ <span>D</span>
+                </div>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!hasSelection}
+                variant="destructive"
+                onClick={() => {
+                  setScene((currentScene) => removeSelectedElement(currentScene));
+                }}
+              >
+                <TrashBin /> {messages.contextMenu.delete}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                disabled={!hasElements}
+                onClick={() => {
+                  setScene((currentScene) =>
+                    selectElements(
+                      currentScene,
+                      currentScene.elements.map((element) => element.id),
+                    ),
+                  );
+                }}
+              >
+                <Cubes3 /> {messages.contextMenu.selectEverything}
+                <div className="drawo-keybind">
+                  <span>{Ctrl()}</span>+ <span>A</span>
+                </div>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!hasSelection}
+                onClick={() => {
+                  setScene((currentScene) => selectElement(currentScene, null));
+                }}
+              >
+                <Xmark /> {messages.menu.commands.deselect}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuCheckboxItem
+                checked={scene.settings.snapToGrid}
+                onClick={() => {
+                  setSceneWithoutHistory((currentScene) =>
+                    updateSceneSettings(currentScene, {
+                      snapToGrid: !currentScene.settings.snapToGrid,
+                    }),
+                  );
+                }}
+              >
+                <SquareDashedCircle /> {messages.menu.snapToGrid}
+              </DropdownMenuCheckboxItem>
+            </DropdownMenuSubContent>
           </DropdownMenuSub>
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
@@ -394,6 +720,28 @@ export const MenuBar = ({
               {messages.menu.view}
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent>
+              <DropdownMenuItem onClick={() => zoomViewport("in")}>
+                <MagnifierPlus /> {messages.menu.commands.zoomIn}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => zoomViewport("out")}>
+                <MagnifierMinus /> {messages.menu.commands.zoomOut}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => zoomViewport("reset")}>
+                <Magnifier /> {messages.menu.commands.zoomReset}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!hasElements}
+                onClick={() => frameElements(scene.elements)}
+              >
+                <ArrowsExpand /> {messages.menu.commands.fitContent}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!hasSelection}
+                onClick={() => frameElements(selectedElements)}
+              >
+                <Frame /> {messages.menu.commands.fitSelection}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
               <DropdownMenuCheckboxItem
                 checked={scene.settings.showGrid}
                 onClick={() => {
@@ -451,7 +799,7 @@ export const MenuBar = ({
                 }}
               >
                 <Cup /> {messages.menu.zenMode}
-                <div className="[.drawo-zen-mode_&]:hidden">
+                <div className="drawo-keybind">
                   <span>{Alt()}</span>+ <span>Z</span>
                 </div>
               </DropdownMenuCheckboxItem>
@@ -466,7 +814,7 @@ export const MenuBar = ({
                 }}
               >
                 <ChevronsExpandUpRight /> {messages.menu.presentationMode}
-                <div className="[.drawo-zen-mode_&]:hidden">
+                <div className="drawo-keybind">
                   <span>{Alt()}</span>+ <span>R</span>
                 </div>
               </DropdownMenuCheckboxItem>
@@ -484,35 +832,239 @@ export const MenuBar = ({
               >
                 <Molecule /> {messages.menu.quillDrawOptimizations}
               </DropdownMenuCheckboxItem>
-              <DropdownMenuCheckboxItem
-                checked={scene.settings.shapeRecognition}
-                onClick={() => {
-                  setSceneWithoutHistory((currentScene) =>
-                    updateSceneSettings(currentScene, {
-                      shapeRecognition:
-                        !currentScene.settings.shapeRecognition,
-                    }),
-                  );
-                }}
-              >
-                <Shapes3 /> {messages.menu.shapeRecognition}
-              </DropdownMenuCheckboxItem>
               {extraViewItems}
             </DropdownMenuSubContent>
           </DropdownMenuSub>
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger disabled>
+            <DropdownMenuSubTrigger>
               <VectorSquare />
               {messages.menu.object}
             </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent></DropdownMenuSubContent>
+            <DropdownMenuSubContent>
+              <DropdownMenuItem
+                disabled={!canGroup}
+                onClick={() => {
+                  setScene((currentScene) => groupSelectedElements(currentScene));
+                }}
+              >
+                <VectorSquare /> {messages.contextMenu.group}
+                <div className="drawo-keybind">
+                  <span>{Ctrl()}</span>+ <span>G</span>
+                </div>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!canUngroup}
+                onClick={() => {
+                  setScene((currentScene) => ungroupSelectedElements(currentScene));
+                }}
+              >
+                <Circles5Random /> {messages.contextMenu.ungroup}
+                <div className="drawo-keybind">
+                  <span>{Ctrl()}</span>+ <span>{Shift()}</span>+ <span>G</span>
+                </div>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                disabled={!hasSelection}
+                onClick={() => {
+                  setScene((currentScene) =>
+                    reorderSelectedElements(currentScene, "front"),
+                  );
+                }}
+              >
+                <ArrowUpToLine /> {messages.contextMenu.layers.bringToFront}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!hasSelection}
+                onClick={() => {
+                  setScene((currentScene) =>
+                    reorderSelectedElements(currentScene, "forward"),
+                  );
+                }}
+              >
+                <ArrowUp /> {messages.contextMenu.layers.bringForward}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!hasSelection}
+                onClick={() => {
+                  setScene((currentScene) =>
+                    reorderSelectedElements(currentScene, "backward"),
+                  );
+                }}
+              >
+                <ArrowDown /> {messages.contextMenu.layers.sendBackward}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!hasSelection}
+                onClick={() => {
+                  setScene((currentScene) =>
+                    reorderSelectedElements(currentScene, "back"),
+                  );
+                }}
+              >
+                <ArrowDownToLine /> {messages.contextMenu.layers.sendToBack}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                disabled={!canFlip}
+                onClick={() => {
+                  setScene((currentScene) =>
+                    flipSelectedElements(currentScene, "horizontal"),
+                  );
+                }}
+              >
+                <ArrowsExpandHorizontal /> {messages.menu.commands.flipHorizontal}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!canFlip}
+                onClick={() => {
+                  setScene((currentScene) =>
+                    flipSelectedElements(currentScene, "vertical"),
+                  );
+                }}
+              >
+                <ArrowsExpandVertical /> {messages.menu.commands.flipVertical}
+              </DropdownMenuItem>
+            </DropdownMenuSubContent>
           </DropdownMenuSub>
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger disabled>
+            <DropdownMenuSubTrigger>
               <Text />
               {messages.menu.text}
             </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent></DropdownMenuSubContent>
+            <DropdownMenuSubContent>
+              <DropdownMenuItem
+                disabled={!hasTextSelection}
+                onClick={() => {
+                  setScene((currentScene) =>
+                    updateTextElementsFontFamily(currentScene, textIds, "Rubik"),
+                  );
+                }}
+              >
+                <Font /> {messages.fontFamilies.simple}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!hasTextSelection}
+                onClick={() => {
+                  setScene((currentScene) =>
+                    updateTextElementsFontFamily(currentScene, textIds, "Shantell Sans"),
+                  );
+                }}
+              >
+                <Pencil /> {messages.fontFamilies.handwritten}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!hasTextSelection}
+                onClick={() => {
+                  setScene((currentScene) =>
+                    updateTextElementsFontFamily(currentScene, textIds, "Imbue"),
+                  );
+                }}
+              >
+                <Heading /> {messages.fontFamilies.elegant}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!hasTextSelection}
+                onClick={() => {
+                  setScene((currentScene) =>
+                    updateTextElementsFontFamily(currentScene, textIds, "Cascadia Code"),
+                  );
+                }}
+              >
+                <Code /> {messages.fontFamilies.technical}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                disabled={!hasTextSelection}
+                onClick={() => {
+                  setScene((currentScene) =>
+                    updateTextElementsFontSize(
+                      currentScene,
+                      textIds,
+                      Math.max(...textElements.map((element) => element.fontSize)) + 4,
+                    ),
+                  );
+                }}
+              >
+                <Plus /> {messages.menu.commands.increaseFontSize}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!hasTextSelection}
+                onClick={() => {
+                  setScene((currentScene) =>
+                    updateTextElementsFontSize(
+                      currentScene,
+                      textIds,
+                      Math.min(...textElements.map((element) => element.fontSize)) - 4,
+                    ),
+                  );
+                }}
+              >
+                <Minus /> {messages.menu.commands.decreaseFontSize}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuCheckboxItem
+                checked={allBold}
+                disabled={!hasTextSelection}
+                onClick={() => {
+                  setScene((currentScene) =>
+                    updateTextElementsFontWeight(
+                      currentScene,
+                      textIds,
+                      allBold ? "400" : "700",
+                    ),
+                  );
+                }}
+              >
+                <Bold /> {messages.selectionBar.bold}
+              </DropdownMenuCheckboxItem>
+              <DropdownMenuCheckboxItem
+                checked={allItalic}
+                disabled={!hasTextSelection}
+                onClick={() => {
+                  setScene((currentScene) =>
+                    updateTextElementsFontStyle(
+                      currentScene,
+                      textIds,
+                      allItalic ? "normal" : "italic",
+                    ),
+                  );
+                }}
+              >
+                <Italic /> {messages.selectionBar.italic}
+              </DropdownMenuCheckboxItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                disabled={!hasTextSelection}
+                onClick={() => {
+                  setScene((currentScene) =>
+                    updateTextElementsTextAlign(currentScene, textIds, "left"),
+                  );
+                }}
+              >
+                <TextAlignLeft /> {messages.selectionBar.textAlignDirection.left}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!hasTextSelection}
+                onClick={() => {
+                  setScene((currentScene) =>
+                    updateTextElementsTextAlign(currentScene, textIds, "center"),
+                  );
+                }}
+              >
+                <TextAlignCenter /> {messages.selectionBar.textAlignDirection.center}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!hasTextSelection}
+                onClick={() => {
+                  setScene((currentScene) =>
+                    updateTextElementsTextAlign(currentScene, textIds, "right"),
+                  );
+                }}
+              >
+                <TextAlignRight /> {messages.selectionBar.textAlignDirection.right}
+              </DropdownMenuItem>
+            </DropdownMenuSubContent>
           </DropdownMenuSub>
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
@@ -587,78 +1139,148 @@ export const MenuBar = ({
                 <ObjectsAlignBottom />
                 {messages.menu.organizeActions.alignBottom}
               </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                disabled={selectedCount < 3}
+                onClick={() => {
+                  setScene((currentScene) =>
+                    distributeSelectedElements(currentScene, "horizontal"),
+                  );
+                }}
+              >
+                <ObjectAlignJustifyHorizontal />
+                {messages.menu.organizeActions.distributeHorizontal}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={selectedCount < 3}
+                onClick={() => {
+                  setScene((currentScene) =>
+                    distributeSelectedElements(currentScene, "vertical"),
+                  );
+                }}
+              >
+                <ObjectAlignJustifyVertical />
+                {messages.menu.organizeActions.distributeVertical}
+              </DropdownMenuItem>
             </DropdownMenuSubContent>
           </DropdownMenuSub>
           {extraMenuSections}
-
-          <DropdownMenuSeparator />
           {beforeLinks}
-          <DropdownMenuItem
-            onClick={() => {
-              window.open("https://github.com/drawo-app/drawo", "_blank");
-            }}
-          >
-            <LogoGithub /> Github
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            onClick={() => {
-              window.open("https://discord.gg/gKvwzZHav7", "_blank");
-            }}
-          >
-            <DiscordIcon /> Discord
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            onClick={() => {
-              window.open("https://buymeacoffee.com/pico190_", "_blank");
-            }}
-          >
-            <CrownDiamond /> {messages.menu.donate}
-          </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <ThemeMenuSub
-            messages={messages}
-            currentTheme={`${scene.settings.colorScheme}-${scene.settings.theme === "dark" ? "dark" : "light"}`}
-            setTheme={(theme) => {
-              const separatorIndex = theme.lastIndexOf("-");
-              if (separatorIndex === -1) {
-                return;
-              }
+          {/*
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <BucketPaint />
+              {messages.menu.theme}
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <DropdownMenuRadioGroup
+                value={`${scene.settings.colorScheme}-${scene.settings.theme === "dark" ? "dark" : "light"}`}
+                onValueChange={(value) => {
+                  const lastDashIndex = value.lastIndexOf("-");
+                  if (lastDashIndex <= 0) {
+                    return;
+                  }
 
-              const colorScheme = theme.slice(
-                0,
-                separatorIndex,
-              ) as Scene["settings"]["colorScheme"];
-              const mode = theme.slice(separatorIndex + 1);
-              if (mode !== "light" && mode !== "dark") {
-                return;
-              }
+                  const colorScheme = value.slice(
+                    0,
+                    lastDashIndex,
+                  ) as Scene["settings"]["colorScheme"];
+                  const theme = value.slice(lastDashIndex + 1);
+                  if (theme !== "light" && theme !== "dark") {
+                    return;
+                  }
 
-              setSceneWithoutHistory((currentScene) =>
-                updateSceneSettings(currentScene, {
-                  colorScheme,
-                  theme: mode,
-                }),
-              );
-            }}
-          />
+                  setSceneWithoutHistory((currentScene) =>
+                    updateSceneSettings(currentScene, {
+                      colorScheme,
+                      theme,
+                    }),
+                  );
+                }}
+              >
+                <DropdownMenuRadioItem value="drawo-light">
+                  Drawo Light
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="catppuccin-light">
+                  Catppuccin Latte
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="nord-light">
+                  Nord Light
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="solarized-light">
+                  Solarized Light
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="gruvbox-light">
+                  Gruvbox Light
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="tokyonight-light">
+                  Tokyo Night Light
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="rosepine-light">
+                  Rose Pine Light
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="everforest-light">
+                  Everforest Light
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="kanagawa-light">
+                  Kanagawa Light
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="dracula-light">
+                  Dracula Light
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="one-light">
+                  One Light
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="ayu-light">
+                  Ayu Light
+                </DropdownMenuRadioItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuRadioItem value="drawo-dark">
+                  Drawo Dark
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="catppuccin-dark">
+                  Catppuccin Mocha
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="nord-dark">
+                  Nord Dark
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="solarized-dark">
+                  Solarized Dark
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="gruvbox-dark">
+                  Gruvbox Dark
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="tokyonight-dark">
+                  Tokyo Night Dark
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="rosepine-dark">
+                  Rose Pine Dark
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="everforest-dark">
+                  Everforest Dark
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="kanagawa-dark">
+                  Kanagawa Dark
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="dracula-dark">
+                  Dracula Dark
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="one-dark">
+                  One Dark
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="ayu-dark">
+                  Ayu Dark
+                </DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>*/}
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
               <Gear />
               {messages.menu.settings}
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent>
-              <DropdownMenuCheckboxItem
-                checked={scene.settings.snapToGrid}
-                onClick={() => {
-                  setSceneWithoutHistory((currentScene) =>
-                    updateSceneSettings(currentScene, {
-                      snapToGrid: !currentScene.settings.snapToGrid,
-                    }),
-                  );
-                }}
-              >
-                <SquareDashedCircle /> {messages.menu.snapToGrid}
-              </DropdownMenuCheckboxItem>
               <DropdownMenuCheckboxItem
                 checked={scene.settings.smartGuides}
                 onClick={() => {
@@ -672,36 +1294,12 @@ export const MenuBar = ({
                 <Route /> {messages.menu.smartGuides}
               </DropdownMenuCheckboxItem>
               <DropdownMenuSeparator />
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger>
-                  <Globe />
-                  {messages.menu.language}
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent>
-                  <DropdownMenuRadioGroup
-                    value={locale}
-                    onValueChange={(value) => {
-                      if (isLocaleCode(value)) {
-                        setLocale(value);
-                      }
-                    }}
-                  >
-                    {Object.entries(LANG_NAMES).map(([code, name]) => {
-                      return (
-                        <DropdownMenuRadioItem value={code}>
-                          {name}
-                        </DropdownMenuRadioItem>
-                      );
-                    })}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
               <DropdownMenuItem
                 onClick={() => {
                   handleLaserDialogOpen(true);
                 }}
               >
-                <LaserPointerStylusIcon /> {messages.dialogs.laserCanvas.label}
+                <Sparkles /> {messages.dialogs.laserCanvas.label}
               </DropdownMenuItem>
               {extraSettingsItems}
             </DropdownMenuSubContent>
@@ -719,7 +1317,7 @@ export const MenuBar = ({
             </DialogDescription>
           </DialogHeader>
           <p className="label">{messages.dialogs.laserCanvas.color}</p>
-          <div className="[&_*]:[--size:32px] [&_[data-slot=color-swatch-container]]:size-[42px]">
+          <div className="colorswatch-dialog">
             <ColorSwatchPicker
               colors={[
                 "#FF1A28",
@@ -736,7 +1334,7 @@ export const MenuBar = ({
               renderItem={({ color, swatch }) => (
                 <div
                   key={color}
-                  className="float-left w-fit shrink-0 rounded-full bg-transparent p-[4px_1px]! transition-[0.1s] hover:scale-105"
+                  className="drawo-colorselect-item"
                   onPointerDown={() => {
                     setLaserSettings((prev) => ({ ...prev, color }));
                   }}
@@ -776,7 +1374,7 @@ export const MenuBar = ({
             min={0.1}
             step={0.1}
           />
-          <div className="mt-2 flex items-center gap-2.5 [&_span:not([data-slot=switch]_*):not([data-slot=switch])]:opacity-80">
+          <div className="drawo-checkbox-section">
             <Switch
               checked={laserSettings.shadow}
               onCheckedChange={(e) => {
@@ -786,34 +1384,34 @@ export const MenuBar = ({
                 }));
               }}
             />
-            <span className="flex items-center gap-3">
+            <span className="text-flex">
               {messages.dialogs.laserCanvas.enableShadows}{" "}
-              <span className="ml-auto flex items-center gap-0.5 pl-6 text-xs opacity-70 [&_span]:rounded-md [&_span]:bg-[rgba(var(--accent-rgb),0.5)] [&_span]:px-1 [&_span]:py-0.5 [&_span]:font-medium [&_span]:text-[rgb(var(--accent-rgb))]">
+              <span className="drawo-beta">
                 <span>BETA</span>
               </span>
             </span>
           </div>
 
           <DialogFooter>
-            <div className="flex w-full flex-col-reverse justify-between gap-2 md:flex-row md:justify-between">
-              <div className="flex gap-2.5">
+            <div className="drawo-dialog-actions drawo-dialog-actions-separated">
+              <div className="drawo-dialog-actions-section">
                 <button
                   type="button"
-                  className={DIALOG_BTN_SECONDARY}
+                  className="drawo-btn-secondary"
                   onClick={handleLaserReset}
                 >
                   {messages.dialogs.laserCanvas.reset}
                 </button>
               </div>
-              <div className="flex gap-2.5">
+              <div className="drawo-dialog-actions-section">
                 <DialogClose asChild>
-                  <button type="button" className={DIALOG_BTN_SECONDARY}>
+                  <button type="button" className="drawo-btn-secondary">
                     {messages.dialogs.laserCanvas.cancel}
                   </button>
                 </DialogClose>
                 <button
                   type="button"
-                  className={DIALOG_BTN_PRIMARY}
+                  className="drawo-btn-primary"
                   onClick={handleLaserSave}
                 >
                   {messages.dialogs.laserCanvas.save}
@@ -834,8 +1432,8 @@ export const MenuBar = ({
             </DialogDescription>
           </DialogHeader>
 
-          <div className="grid gap-3">
-            <div className="grid gap-2">
+          <div className="drawo-export-grid">
+            <div className="drawo-export-field">
               <p className="label">{messages.dialogs.exportImage.format}</p>
               <Select
                 value={exportFormat}
@@ -850,7 +1448,7 @@ export const MenuBar = ({
                   }
                 }}
               >
-                <SelectTrigger className="inline-flex h-(--selectiontoolbar-height) items-center justify-between gap-0 rounded-2xl border-none bg-[rgba(var(--text-rgb),0.1)] px-5 py-5 shadow-none outline-none">
+                <SelectTrigger className="drawo-select-trigger">
                   <SelectValue
                     placeholder={messages.dialogs.exportImage.format}
                   />
@@ -864,7 +1462,7 @@ export const MenuBar = ({
               </Select>
             </div>
 
-            <div className="grid gap-2">
+            <div className="drawo-export-field">
               <p className="label">
                 {messages.dialogs.exportImage.quality} ({exportQuality}x)
               </p>
@@ -879,7 +1477,7 @@ export const MenuBar = ({
               />
             </div>
 
-            <div className="grid gap-2">
+            <div className="drawo-export-field">
               <p className="label">
                 {messages.dialogs.exportImage.padding} ({exportPadding}px)
               </p>
@@ -895,7 +1493,7 @@ export const MenuBar = ({
             </div>
           </div>
 
-          <div className="mt-2 flex items-center gap-2.5 [&_span:not([data-slot=switch]_*):not([data-slot=switch])]:opacity-80">
+          <div className="drawo-checkbox-section">
             <Switch
               disabled={exportFormat === "jpg"}
               checked={
@@ -905,27 +1503,27 @@ export const MenuBar = ({
                 setExportTransparentBackground(value);
               }}
             />
-            <span className="flex items-center gap-3">
+            <span className="text-flex">
               {messages.dialogs.exportImage.transparentBackground}
             </span>
           </div>
 
           {exportFormat === "jpg" && (
-            <p className="label mt-2.5">
+            <p className="label drawo-export-note">
               {messages.dialogs.exportImage.jpgNoTransparency}
             </p>
           )}
 
           <DialogFooter>
-            <div className="flex flex-col-reverse gap-2 md:flex-row md:justify-end">
+            <div className="drawo-dialog-actions">
               <DialogClose asChild>
-                <button type="button" className={DIALOG_BTN_SECONDARY}>
+                <button type="button" className="drawo-btn-secondary">
                   {messages.dialogs.exportImage.cancel}
                 </button>
               </DialogClose>
               <button
                 type="button"
-                className={DIALOG_BTN_PRIMARY}
+                className="drawo-btn-primary"
                 onClick={() => {
                   void handleExportImage();
                 }}
@@ -939,6 +1537,34 @@ export const MenuBar = ({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <ThemeDialog
+        isOpen={isThemeDialogOpen}
+        onOpenChange={setIsThemeDialogOpen}
+        currentTheme={`${scene.settings.colorScheme}-${scene.settings.theme === "dark" ? "dark" : "light"}`}
+        messages={messages}
+        setTheme={(theme) => {
+          const separatorIndex = theme.lastIndexOf("-");
+          if (separatorIndex === -1) {
+            return;
+          }
+
+          const colorScheme = theme.slice(
+            0,
+            separatorIndex,
+          ) as Scene["settings"]["colorScheme"];
+          const mode = theme.slice(separatorIndex + 1);
+          if (mode !== "light" && mode !== "dark") {
+            return;
+          }
+
+          setSceneWithoutHistory((currentScene) =>
+            updateSceneSettings(currentScene, {
+              colorScheme,
+              theme: mode,
+            }),
+          );
+        }}
+      />
       <Dialog open={isClearDialogOpen} onOpenChange={setIsClearDialogOpen}>
         <DialogContent>
           <DialogHeader>
@@ -948,15 +1574,15 @@ export const MenuBar = ({
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <div className="flex flex-col-reverse gap-2 md:flex-row md:justify-end">
+            <div className="drawo-dialog-actions">
               <DialogClose asChild>
-                <button type="button" className={DIALOG_BTN_SECONDARY}>
+                <button type="button" className="drawo-btn-secondary">
                   {messages.dialogs.clearCanvas.cancel}
                 </button>
               </DialogClose>
               <button
                 type="button"
-                className={DIALOG_BTN_DANGER}
+                className="drawo-btn-danger"
                 onClick={handleClearCanvas}
               >
                 {messages.dialogs.clearCanvas.confirm}
@@ -977,11 +1603,11 @@ export const MenuBar = ({
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <div className="flex flex-col-reverse gap-2 md:flex-row md:justify-end">
+            <div className="drawo-dialog-actions">
               <DialogClose asChild>
                 <button
                   type="button"
-                  className={DIALOG_BTN_SECONDARY}
+                  className="drawo-btn-secondary"
                   onClick={() => {
                     setPendingProjectFile(null);
                   }}
@@ -991,7 +1617,7 @@ export const MenuBar = ({
               </DialogClose>
               <button
                 type="button"
-                className={DIALOG_BTN_DANGER}
+                className="drawo-btn-danger"
                 onClick={handleConfirmOpenProject}
               >
                 {messages.dialogs.openProject.confirm}
@@ -1024,15 +1650,15 @@ export const MenuBar = ({
             />
           </div>
           <DialogFooter>
-            <div className="flex flex-col-reverse gap-2 md:flex-row md:justify-end">
+            <div className="drawo-dialog-actions">
               <DialogClose asChild>
-                <button type="button" className={DIALOG_BTN_SECONDARY}>
+                <button type="button" className="drawo-btn-secondary">
                   {messages.dialogs.renameProject.cancel}
                 </button>
               </DialogClose>
               <button
                 type="button"
-                className={DIALOG_BTN_PRIMARY}
+                className="drawo-btn-primary"
                 disabled={renameDraft.trim().length === 0}
                 onClick={() => void handleRenameConfirm()}
               >

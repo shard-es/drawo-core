@@ -1,9 +1,4 @@
-import {
-  useCallback,
-  type Dispatch,
-  type RefObject,
-  type SetStateAction,
-} from "react";
+import { useCallback, type RefObject } from "react";
 import {
   Editable,
   Slate,
@@ -25,8 +20,6 @@ interface TextEditorOverlayProps {
   editingDocument: RichTextDocument | null;
   editorSessionKey: number;
   cameraZoom: number;
-  setEditingDocument: Dispatch<SetStateAction<RichTextDocument | null>>;
-  setEditingText: Dispatch<SetStateAction<EditingTextState | null>>;
   toThemeColor: (color: string | null | undefined) => string;
   getTextLineHeight: (fontSize: number) => number;
   onEditorChange: (value: Descendant[]) => void;
@@ -41,8 +34,6 @@ export const TextEditorOverlay = ({
   editingDocument,
   editorSessionKey,
   cameraZoom,
-  setEditingDocument,
-  setEditingText,
   toThemeColor,
   getTextLineHeight,
   onEditorChange,
@@ -54,10 +45,8 @@ export const TextEditorOverlay = ({
       return false;
     }
 
-    /* The toolbar carries `[data-selection-toolbar]` (its old `.selection-toolbar`
-     * class only carried styling, and is now Tailwind utilities instead). */
     return Boolean(
-      activeElement.closest("[data-selection-toolbar]") ||
+      activeElement.closest(".selection-toolbar") ||
         activeElement.closest(".select-content") ||
         activeElement.closest('[data-slot="select-content"]') ||
         activeElement.closest('[data-slot="select-trigger"]'),
@@ -105,8 +94,8 @@ export const TextEditorOverlay = ({
     }
 
     if (event.key === "Escape") {
-      setEditingDocument(null);
-      setEditingText(null);
+      event.preventDefault();
+      onCommitEditingText();
     }
   };
 
@@ -131,7 +120,7 @@ export const TextEditorOverlay = ({
                   ? "normal"
                   : undefined,
             textDecorationLine:
-              richLeaf.strikethrough === true ? "line-through" : "none",
+              [richLeaf.underline ? "underline" : "", richLeaf.strikethrough ? "line-through" : ""].filter(Boolean).join(" ") || "none",
             textDecorationColor:
               richLeaf.strikethrough === true ? "currentColor" : undefined,
             textDecorationThickness:
@@ -154,6 +143,7 @@ export const TextEditorOverlay = ({
       ref={editorWrapRef}
       style={{
         position: "absolute",
+        zIndex: 5,
         left: editingText.left,
         top: editingText.top,
         width: editingText.width,
@@ -185,7 +175,7 @@ export const TextEditorOverlay = ({
         onChange={onEditorChange}
       >
         <Editable
-          className="[&::selection]:bg-[rgba(59,130,246,0.34)] [&::selection]:text-inherit [&::selection]:[-webkit-text-fill-color:currentColor] [&_*::selection]:bg-[rgba(59,130,246,0.34)] dark:[&::selection]:bg-[rgba(148,189,255,0.32)] dark:[&_*::selection]:bg-[rgba(148,189,255,0.32)]"
+          className="canvas-text-editor-input"
           renderLeaf={renderLeaf}
           onBlur={handleInputBlur}
           onKeyDown={handleInputKeyDown}

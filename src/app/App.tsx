@@ -21,6 +21,7 @@ import {
   ungroupSelectedElements,
   type NewElementType,
   type Scene,
+  updateImageElementsFrame,
   updateRectangleElementsBorderRadius,
 } from "@core/scene";
 import { isLocaleCode, LOCALES, type LocaleCode } from "@shared/i18n";
@@ -35,6 +36,8 @@ import { CanvasView } from "@features/canvas/view/CanvasView";
 import { TooltipProvider } from "@shared/ui/tooltip";
 import { MenuBar } from "@features/workspace/components/MenuBar";
 import { ToolBar } from "@features/workspace/components/ToolBar";
+import { shapeDropBounds } from "@features/workspace/components/ShapeFace";
+import { MusicBar } from "@features/music/components/MusicBar";
 import { useWorkspaceKeyboardShortcuts } from "@features/workspace/hooks/useWorkspaceKeyboardShortcuts";
 import {
   exportSceneAsImage,
@@ -44,6 +47,7 @@ import {
   LOCALE_STORAGE_KEY,
   SCENE_STORAGE_KEY,
   SETTINGS_STORAGE_KEY,
+  TIMER_STORAGE_KEY,
   TOPBAR_OPEN_PANEL_STORAGE_KEY,
 } from "@app/state/constants";
 import {
@@ -57,6 +61,7 @@ import {
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { appReducer, createInitialAppState } from "@app/state/reducer";
 import "./App.css";
+import { Timer } from "@features/timer/components/Timer";
 import { SearchLibrarySidebar } from "@features/sidebar/components/SearchLibrarySidebar";
 import type { LibrarySvgAsset } from "@features/library/catalog";
 import { UndoBar } from "@features/workspace/components/UndoBar";
@@ -101,8 +106,6 @@ const DRAWO_PROJECT_FORMAT = "drawo-project";
 const DRAWO_PROJECT_VERSION_V1 = 1;
 const DRAWO_PROJECT_VERSION_V2 = 2;
 const DRAWO_PROJECT_SERIALIZATION_V2 = "yaml-v2";
-const DRAWO_PROJECT_AI_PROMPT_LINE =
-  '# ai_prompt: "You are reading a Drawo project file. Parse the full document as structured data and do not truncate content. The data starts after YAML comments and optional document marker lines."';
 const DRAWO_PROJECT_V2_MARKER_LINE = "# drawo_format: yaml-v2";
 
 interface DrawoProjectCommonFields {
@@ -111,6 +114,8 @@ interface DrawoProjectCommonFields {
   scene: Scene;
   locale: LocaleCode;
   openTopbarPanel: "music" | "timer" | "sidebar" | null;
+  timerState: string | null;
+  musicBarState?: string | null;
 }
 
 interface DrawoProjectFileV1 extends DrawoProjectCommonFields {
@@ -140,7 +145,12 @@ const isDrawoProjectCommonFields = (
     (candidate.openTopbarPanel === "music" ||
       candidate.openTopbarPanel === "timer" ||
       candidate.openTopbarPanel === "sidebar" ||
-      candidate.openTopbarPanel === null)
+      candidate.openTopbarPanel === null) &&
+    (typeof candidate.timerState === "string" ||
+      candidate.timerState === null) &&
+    (typeof candidate.musicBarState === "undefined" ||
+      typeof candidate.musicBarState === "string" ||
+      candidate.musicBarState === null)
   );
 };
 
@@ -277,11 +287,13 @@ const toExportableScene = async (scene: Scene): Promise<Scene> => {
 
 export default function App() {
   const [openTopbarPanel, setOpenTopbarPanel] = useState<
-    "sidebar" | null
+    "music" | "timer" | "sidebar" | null
   >(() => {
     try {
       const stored = localStorage.getItem(TOPBAR_OPEN_PANEL_STORAGE_KEY);
-      return stored === "sidebar" ? stored : null;
+      return stored === "music" || stored === "timer" || stored === "sidebar"
+        ? stored
+        : null;
     } catch {
       return null;
     }
@@ -292,7 +304,7 @@ export default function App() {
   const [drawingTool, setDrawingTool] = useState<
     NewElementType | "laser" | null
   >(null);
-  const [locale, setLocale] = useState<LocaleCode>(() => {
+  const [locale] = useState<LocaleCode>(() => {
     try {
       const stored = localStorage.getItem(LOCALE_STORAGE_KEY);
       return isLocaleCode(stored) ? stored : "es_ES";
@@ -705,6 +717,7 @@ export default function App() {
     handleShapeStrokeStyleChange,
     handleDrawDefaultStrokeColorChange,
     handleDrawDefaultStrokeWidthChange,
+    handleLineStrokeStyleChange,
     handleLineStartCapChange,
     handleLineEndCapChange,
     handleLineEditStart,
@@ -716,6 +729,15 @@ export default function App() {
     setSceneWithoutHistory,
     commitInteractionHistory,
   });
+
+  const handleImageFrameChange = useCallback(
+    (ids: string[], frame: boolean) => {
+      setScene((currentScene) =>
+        updateImageElementsFrame(currentScene, ids, frame),
+      );
+    },
+    [setScene],
+  );
 
   const handleRectangleBorderRadiusChange = useCallback(
     (ids: string[], borderRadius: number) => {
@@ -765,9 +787,9 @@ export default function App() {
       scene: exportableScene,
       locale,
       openTopbarPanel,
+      timerState: localStorage.getItem(TIMER_STORAGE_KEY),
     };
     const serializedPayload = [
-      DRAWO_PROJECT_AI_PROMPT_LINE,
       DRAWO_PROJECT_V2_MARKER_LINE,
       "---",
       stringifyYaml(payload, { lineWidth: 0 }),
@@ -860,14 +882,19 @@ export default function App() {
       );
       localStorage.setItem(LOCALE_STORAGE_KEY, parsed.locale);
 
-      if (parsed.openTopbarPanel === "sidebar") {
-        // Legacy "music"/"timer" values from old files are dropped here.
+      if (parsed.openTopbarPanel) {
         localStorage.setItem(
           TOPBAR_OPEN_PANEL_STORAGE_KEY,
           parsed.openTopbarPanel,
         );
       } else {
         localStorage.removeItem(TOPBAR_OPEN_PANEL_STORAGE_KEY);
+      }
+
+      if (parsed.timerState) {
+        localStorage.setItem(TIMER_STORAGE_KEY, parsed.timerState);
+      } else {
+        localStorage.removeItem(TIMER_STORAGE_KEY);
       }
     } catch {
       throw new Error("storage-quota-exceeded");
@@ -892,6 +919,20 @@ export default function App() {
     },
     [setScene],
   );
+
+  const handlePasteSelection = useCallback(() => {
+    const clipboardElements = clipboardRef.current;
+    if (!clipboardElements || clipboardElements.length === 0) {
+      return;
+    }
+
+    setScene((currentScene) =>
+      pasteElementsIntoScene(currentScene, clipboardElements, {
+        offsetX: 24,
+        offsetY: 24,
+      }),
+    );
+  }, [setScene]);
 
   const handleDuplicateSelection = useCallback(() => {
     setScene((currentScene) => duplicateSelectedElements(currentScene));
@@ -983,6 +1024,7 @@ export default function App() {
     if (
       element.type === "rectangle" ||
       element.type === "circle" ||
+      element.type === "sticky" ||
       element.type === "image" ||
       element.type === "draw" ||
       element.type === "svg"
@@ -1228,31 +1270,55 @@ export default function App() {
   ]);
 
   return (
-    <div className="relative h-svh w-svw overflow-hidden bg-(--app-bg) text-(--app-fg) [&_*]:select-none!">
+    <div className="app-root">
       <TooltipProvider>
-        <div className="flex h-full w-full min-w-0">
-          <div className="relative h-full min-w-0 flex-1 overflow-hidden">
-            <div className="absolute inset-x-0 top-0 z-20 flex w-full items-start justify-between overflow-visible p-3">
-              <div className="flex gap-2">
+        <div
+          className={`app-shell ${isSidebarOpen ? "app-shell--sidebar-open" : ""}`}
+        >
+          <div className="app-workspace">
+            <div className="drawo-topbar">
+              <div className="drawo-topbar-left">
                 <MenuBar
                   scene={scene}
-                  locale={locale}
                   messages={messages}
-                  setLocale={setLocale}
                   setScene={setScene}
                   setSceneWithoutHistory={setSceneWithoutHistory}
                   onExportProject={handleExportProject}
                   onExportImage={handleExportImage}
                   onOpenProject={handleOpenProject}
+                  canUndo={canUndo}
+                  canRedo={canRedo}
+                  onUndo={() => dispatch({ type: "undo" })}
+                  onRedo={() => dispatch({ type: "redo" })}
+                  onCopySelection={handleCopySelection}
+                  onCutSelection={handleCutSelection}
+                  onPasteSelection={handlePasteSelection}
+                  onZoomIn={handleZoomIn}
+                  onZoomOut={handleZoomOut}
+                  onZoomReset={handleZoomReset}
                 />
               </div>
-              <div className="flex items-center gap-2 [&>div]:relative [&>div]:z-[1000] [&>div]:transition-[translate_0.2s_ease-in-out] [&>div:last-child]:duration-[0.4s] [&>div::before]:absolute [&>div::before]:bottom-full [&>div::before]:left-0 [&>div::before]:z-100 [&>div::before]:h-[200%] [&>div::before]:w-full [&>div::before]:cursor-pointer [&>div::before]:content-[''] [&>div::after]:absolute [&>div::after]:top-full [&>div::after]:left-0 [&>div::after]:z-100 [&>div::after]:h-[200%] [&>div::after]:w-full [&>div::after]:content-[''] [.drawo-presentation-mode_&>div:not(:hover):not(.active)]:-translate-y-[200%] [.drawo-zen-mode_&>div::after]:pointer-events-auto">
+              <div className="drawo-topbar-right">
+                <Timer
+                  messages={messages}
+                  isOpen={openTopbarPanel === "timer"}
+                  onOpenChange={(nextIsOpen) =>
+                    setOpenTopbarPanel(nextIsOpen ? "timer" : null)
+                  }
+                />
+                <MusicBar
+                  messages={messages}
+                  isOpen={openTopbarPanel === "music"}
+                  onOpenChange={(nextIsOpen) =>
+                    setOpenTopbarPanel(nextIsOpen ? "music" : null)
+                  }
+                />
                 <div
-                  className={`relative ${isSidebarOpen ? "active" : ""} [&::after]:hidden`}
+                  className={`sidebar-launcher-wrap ${isSidebarOpen ? "active" : ""}`}
                 >
                   <button
                     type="button"
-                    className="relative flex h-[46px] w-[46px] items-center justify-center overflow-hidden rounded-xl border border-(--panel-border) bg-(--panel-bg) text-[rgb(var(--text-rgb))] shadow-(--panel-shadow) backdrop-blur-lg transition-all duration-200 hover:brightness-95 dark:hover:brightness-130 dark:[.active_&]:border-transparent dark:[.active_&]:bg-(--accent) dark:[.active_&]:text-white [&>*]:scale-[1.3]"
+                    className="sidebar-launcher"
                     onClick={() =>
                       setOpenTopbarPanel((current) =>
                         current === "sidebar" ? null : "sidebar",
@@ -1312,11 +1378,13 @@ export default function App() {
               onDrawDefaultStrokeWidthChange={
                 handleDrawDefaultStrokeWidthChange
               }
+              onLineStrokeStyleChange={handleLineStrokeStyleChange}
               onLineStartCapChange={handleLineStartCapChange}
               onLineEndCapChange={handleLineEndCapChange}
               onLineEditStart={handleLineEditStart}
               onLineGeometryChange={handleLineGeometryChange}
               onRectangleBorderRadiusChange={handleRectangleBorderRadiusChange}
+              onImageFrameChange={handleImageFrameChange}
               onCopySelection={handleCopySelection}
               onCutSelection={handleCutSelection}
               onPasteAt={handlePasteAt}
@@ -1330,7 +1398,7 @@ export default function App() {
               localeMessages={messages}
             />
 
-            <div className="absolute bottom-4 left-4 flex gap-2">
+            <div className="drawo-bottomleft-bar">
               <UndoBar
                 canUndo={canUndo}
                 canRedo={canRedo}
@@ -1338,7 +1406,7 @@ export default function App() {
                 onRedo={() => dispatch({ type: "redo" })}
               />
             </div>
-            <div className="absolute bottom-4 right-4 flex gap-2">
+            <div className="drawo-bottomright-bar">
               <ZoomBar
                 zoomPercent={Math.round(scene.camera.zoom * 100)}
                 canZoomOut={scene.camera.zoom > MIN_CAMERA_ZOOM}
@@ -1349,6 +1417,14 @@ export default function App() {
               />
             </div>
             <ToolBar
+              camera={scene.camera}
+              locale={locale}
+              shapePreset={scene.settings.shapeDefaults.preset}
+              shapePaint={scene.settings.shapeDefaults}
+              onShapePresetChange={preset => setSceneWithoutHistory(current => ({
+                ...current, settings: { ...current.settings, shapeDefaults: { ...current.settings.shapeDefaults, preset } },
+              }))}
+              onCreateSticky={(x, y) => handleCreateElement("sticky", x, y, messages)}
               interactionMode={effectiveInteractionMode}
               drawingTool={effectiveDrawingTool}
               isPresentationMode={isPresentationMode}
@@ -1367,6 +1443,19 @@ export default function App() {
                 handleDrawDefaultStrokeWidthChange
               }
               onSelectImageFiles={(files) => void handleInsertImageFiles(files)}
+              onCreateShape={(preset, x, y) => {
+                const bounds = shapeDropBounds(preset, x, y);
+                setSceneWithoutHistory(current => ({
+                  ...current,
+                  settings: {
+                    ...current.settings,
+                    shapeDefaults: { ...current.settings.shapeDefaults, preset: preset.id },
+                  },
+                }));
+                setInteractionModeGuarded("select");
+                setDrawingToolGuarded(null);
+                handleCreateElement(preset.type, x, y, messages, bounds);
+              }}
             />
           </div>
           <SearchLibrarySidebar

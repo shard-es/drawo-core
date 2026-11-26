@@ -44,7 +44,7 @@ const applyColorOverride = (
   fillOverride?: string | null,
   strokeOverride?: string | null,
   strokeWidthOverride?: number | null,
-  strokeStyleOverride?: "solid" | "dashed" | "none" | null,
+  strokeStyleOverride?: "solid" | "dashed" | "dotted" | "none" | null,
 ) => {
   const normalizedFill = normalizeColor(fillOverride);
   const normalizedStroke = normalizeColor(strokeOverride);
@@ -74,14 +74,17 @@ const applyColorOverride = (
       element.getAttribute("stroke") !== "none"
     ) {
       element.setAttribute("stroke-width", String(normalizedStrokeWidth));
-      if (strokeStyleOverride === "dashed") {
+      if (strokeStyleOverride === "dashed" || strokeStyleOverride === "dotted") {
         element.setAttribute(
           "stroke-dasharray",
-          `${Math.max(2, normalizedStrokeWidth * 4)} ${Math.max(
-            2,
-            normalizedStrokeWidth * 2,
-          )}`,
+          strokeStyleOverride === "dotted"
+            ? `0 ${Math.max(2, normalizedStrokeWidth * 2)}`
+            : `${Math.max(2, normalizedStrokeWidth * 4)} ${Math.max(
+                2,
+                normalizedStrokeWidth * 2,
+              )}`,
         );
+        element.setAttribute("stroke-linecap", "round");
       } else {
         element.removeAttribute("stroke-dasharray");
       }
@@ -148,7 +151,7 @@ export const toSvgDataUri = (
     fill?: string | null;
     stroke?: string | null;
     strokeWidth?: number | null;
-    strokeStyle?: "solid" | "dashed" | "none" | null;
+    strokeStyle?: "solid" | "dashed" | "dotted" | "none" | null;
   },
 ): string => {
   if (typeof window === "undefined") {

@@ -11,6 +11,7 @@ export function DrawoCanvas({ showDefaultEmptyState = true }: DrawoCanvasProps) 
   const {
     scene,
     resolvedTheme,
+    isDarkMode,
     isPresentationMode,
     interactionMode,
     drawingTool,
@@ -21,6 +22,7 @@ export function DrawoCanvas({ showDefaultEmptyState = true }: DrawoCanvasProps) 
 
   const canvasProps: CanvasViewProps = {
     scene,
+    markerDarkMode: isDarkMode,
     showDefaultEmptyState,
     strokeColors: resolvedTheme.preset.strokeColors,
     shapeColors: resolvedTheme.preset.shapeColors,
@@ -36,7 +38,13 @@ export function DrawoCanvas({ showDefaultEmptyState = true }: DrawoCanvasProps) 
     onTextCommit: handlers.handleTextCommit as CanvasViewProps["onTextCommit"],
     onWheelPan: handlers.handleWheelPan as CanvasViewProps["onWheelPan"],
     onWheelZoom: handlers.handleWheelZoom as CanvasViewProps["onWheelZoom"],
-    onCreateElement: handlers.handleCreateElement as CanvasViewProps["onCreateElement"],
+    onCreateElement: (type, x, y, messages, bounds) => {
+      const createElement = handlers.handleCreateElement as CanvasViewProps["onCreateElement"];
+      createElement(type, x, y, messages, bounds);
+      if (type === "text") {
+        setDrawingTool(null);
+      }
+    },
     onCreateDrawElement: handlers.handleCreateDrawElement as CanvasViewProps["onCreateDrawElement"],
     onCreateLinePathElement: handlers.handleCreateLinePathElement as CanvasViewProps["onCreateLinePathElement"],
     onDrawingToolComplete: () => setDrawingTool(null),
@@ -60,11 +68,13 @@ export function DrawoCanvas({ showDefaultEmptyState = true }: DrawoCanvasProps) 
     onShapeStrokeStyleChange: handlers.handleShapeStrokeStyleChange as CanvasViewProps["onShapeStrokeStyleChange"],
     onDrawDefaultStrokeColorChange: handlers.handleDrawDefaultStrokeColorChange as CanvasViewProps["onDrawDefaultStrokeColorChange"],
     onDrawDefaultStrokeWidthChange: handlers.handleDrawDefaultStrokeWidthChange as CanvasViewProps["onDrawDefaultStrokeWidthChange"],
+    onLineStrokeStyleChange: handlers.handleLineStrokeStyleChange as CanvasViewProps["onLineStrokeStyleChange"],
     onLineStartCapChange: handlers.handleLineStartCapChange as CanvasViewProps["onLineStartCapChange"],
     onLineEndCapChange: handlers.handleLineEndCapChange as CanvasViewProps["onLineEndCapChange"],
     onLineEditStart: handlers.handleLineEditStart as CanvasViewProps["onLineEditStart"],
     onLineGeometryChange: handlers.handleLineGeometryChange as CanvasViewProps["onLineGeometryChange"],
     onRectangleBorderRadiusChange: handlers.handleRectangleBorderRadiusChange as CanvasViewProps["onRectangleBorderRadiusChange"],
+    onImageFrameChange: handlers.handleImageFrameChange as CanvasViewProps["onImageFrameChange"],
     onCopySelection: handlers.handleCopySelection as CanvasViewProps["onCopySelection"],
     onCutSelection: handlers.handleCutSelection as CanvasViewProps["onCutSelection"],
     onPasteAt: handlers.handlePasteAt as CanvasViewProps["onPasteAt"],

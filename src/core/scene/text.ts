@@ -1,15 +1,17 @@
+import type { ShapeStrokeStyle } from "../elements/strokeStyle";
 import type { Scene } from "./types";
 
 const isTextCapableElement = (
   element: Scene["elements"][number],
 ): element is Extract<
   Scene["elements"][number],
-  { type: "text" | "rectangle" | "circle" }
+  { type: "text" | "rectangle" | "circle" | "sticky" }
 > => {
   return (
     element.type === "text" ||
     element.type === "rectangle" ||
-    element.type === "circle"
+    element.type === "circle" ||
+    element.type === "sticky"
   );
 };
 
@@ -210,6 +212,32 @@ export const updateTextElementLayout = (
   }),
 });
 
+export const updateImageElementsFrame = (
+  scene: Scene,
+  ids: string[],
+  frame: boolean,
+): Scene => {
+  if (ids.length === 0) {
+    return scene;
+  }
+
+  const targetIds = new Set(ids);
+
+  return {
+    ...scene,
+    elements: scene.elements.map((element) => {
+      if (!targetIds.has(element.id) || element.type !== "image") {
+        return element;
+      }
+
+      return {
+        ...element,
+        frame,
+      };
+    }),
+  };
+};
+
 export const updateRectangleElementsBorderRadius = (
   scene: Scene,
   ids: string[],
@@ -314,6 +342,7 @@ export const updateShapeElementsFillStyle = (
         !targetIds.has(element.id) ||
         (element.type !== "rectangle" &&
           element.type !== "circle" &&
+          element.type !== "sticky" &&
           element.type !== "svg")
       ) {
         return element;
@@ -345,6 +374,7 @@ export const updateShapeElementsFillColor = (
         !targetIds.has(element.id) ||
         (element.type !== "rectangle" &&
           element.type !== "circle" &&
+          element.type !== "sticky" &&
           element.type !== "svg")
       ) {
         return element;
@@ -423,7 +453,7 @@ export const updateShapeElementsStrokeWidth = (
 export const updateShapeElementsStrokeStyle = (
   scene: Scene,
   ids: string[],
-  strokeStyle: "solid" | "dashed" | "none",
+  strokeStyle: ShapeStrokeStyle,
 ): Scene => {
   if (ids.length === 0) {
     return scene;

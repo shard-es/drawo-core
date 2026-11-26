@@ -812,7 +812,8 @@ export const useInteraction = ({
                 startElement.type === "draw"
                   ? 1
                   : startElement.type === "rectangle" ||
-                      startElement.type === "circle"
+                      startElement.type === "circle" ||
+                      startElement.type === "sticky"
                     ? MIN_ELEMENT_SIZE
                     : 16;
               const nextWidth = Math.max(
@@ -823,7 +824,8 @@ export const useInteraction = ({
                 startElement.type === "draw"
                   ? 1
                   : startElement.type === "rectangle" ||
-                      startElement.type === "circle"
+                      startElement.type === "circle" ||
+                      startElement.type === "sticky"
                     ? MIN_ELEMENT_SIZE
                     : 10,
                 startElement.height * heightRatio,
@@ -846,14 +848,15 @@ export const useInteraction = ({
                     startElement.type === "draw"
                       ? 1
                       : startElement.type === "rectangle" ||
-                          startElement.type === "circle"
+                          startElement.type === "circle" ||
+                          startElement.type === "sticky"
                         ? MIN_ELEMENT_SIZE
                         : 10,
                     snapValue(nextHeight, currentScene.settings.gridSize),
                   )
                 : nextHeight;
 
-              if (element.type === "rectangle" || element.type === "circle") {
+              if (element.type === "rectangle" || element.type === "circle" || element.type === "sticky") {
                 return {
                   ...element,
                   x: appliedX,
@@ -1151,7 +1154,7 @@ export const useInteraction = ({
       groupResizeStateRef.current = null;
       beginInteractionHistory();
 
-      if (element.type === "rectangle" || element.type === "circle") {
+      if (element.type === "rectangle" || element.type === "circle" || element.type === "sticky") {
         resizeStateRef.current = {
           id,
           handle,
@@ -1274,6 +1277,7 @@ export const useInteraction = ({
           if (
             element.type === "rectangle" ||
             element.type === "circle" ||
+            element.type === "sticky" ||
             element.type === "image" ||
             element.type === "draw" ||
             element.type === "svg"

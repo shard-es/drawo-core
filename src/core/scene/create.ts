@@ -1,6 +1,11 @@
 import type { LocaleMessages } from "@shared/i18n";
+import { applyShapePreset } from "./shapePresets";
 import {
+  STICKY_COLORS,
+  STICKY_NOTE_HEIGHT,
+  STICKY_NOTE_WIDTH,
   createElementId,
+  inkColorForStickyFill,
   type DrawPoint,
   type SceneElement,
 } from "../elements";
@@ -10,6 +15,8 @@ import type {
   NewElementType,
   Scene,
 } from "./types";
+
+export const DEFAULT_TEXT_FONT_SIZE = 24;
 
 const smoothDrawPoints = (points: DrawPoint[]): DrawPoint[] => {
   if (points.length <= 2) {
@@ -151,14 +158,14 @@ export const addElementToScene = (
   } else if (type === "text") {
     const fontSize = normalizedBounds
       ? Math.max(10, Math.round(normalizedBounds.height))
-      : 24;
+      : DEFAULT_TEXT_FONT_SIZE;
 
     newElement = {
       id: createElementId("text"),
       type: "text",
       rotation: 0,
       x: normalizedBounds ? normalizedBounds.x : x,
-      y: normalizedBounds ? normalizedBounds.y + fontSize : y + 20,
+      y: normalizedBounds ? normalizedBounds.y + fontSize : y + fontSize,
       text: messages.canvas.newText,
       fontFamily: "Shantell Sans, sans-serif",
       opacity: 100,
@@ -187,6 +194,35 @@ export const addElementToScene = (
       startCap: "none",
       endCap: "line arrow",
       controlPoint: null,
+    };
+  } else if (type === "sticky") {
+    const width = STICKY_NOTE_WIDTH;
+    const height = STICKY_NOTE_HEIGHT;
+    const fill = STICKY_COLORS[0];
+
+    newElement = {
+      id: createElementId("sticky"),
+      type: "sticky",
+      rotation: 0,
+      x: x - width / 2,
+      y: y - height / 2,
+      width,
+      height,
+      fillStyle: "solid",
+      fill,
+      stroke: scene.settings.shapeDefaults.stroke,
+      strokeWidth: 1,
+      strokeStyle: "none",
+      opacity: 100,
+      tilt: 0,
+      createdAt: Date.now(),
+      text: "",
+      fontFamily: "Shantell Sans, sans-serif",
+      fontSize: 22,
+      fontWeight: "500",
+      fontStyle: "normal",
+      color: inkColorForStickyFill(fill),
+      textAlign: "left",
     };
   } else {
     const drawMode =
@@ -224,7 +260,7 @@ export const addElementToScene = (
 
   return {
     ...scene,
-    elements: [...scene.elements, newElement],
+    elements: [...scene.elements, applyShapePreset(newElement, scene.settings.shapeDefaults.preset)],
     selectedId: newElement.id,
     selectedIds: [newElement.id],
   };
@@ -344,7 +380,7 @@ export const addLinePathElementToScene = (
 
   return {
     ...scene,
-    elements: [...scene.elements, element],
+    elements: [...scene.elements, applyShapePreset(element, scene.settings.shapeDefaults.preset)],
     selectedId: element.id,
     selectedIds: [element.id],
   };
@@ -381,7 +417,7 @@ export const addImageElementToScene = (
     y,
     width,
     height,
-    frame: false,
+    frame: true,
     opacity: 100,
     src: image.src,
     assetId: image.assetId ?? null,

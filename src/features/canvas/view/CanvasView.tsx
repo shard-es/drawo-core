@@ -1,16 +1,27 @@
 import { useRef, useEffect, useMemo, useState, useCallback } from "react";
-import type { DrawElementStyle, FlipAxis } from "@core/scene";
+import { ensureSceneFontshareFonts } from "../../../lib/fontshare";
+import { DEFAULT_TEXT_FONT_SIZE, type DrawElementStyle, type FlipAxis } from "@core/scene";
+import { tracePolygon } from "@core/elements/polygon";
+import { getShapePreset } from "@core/scene/shapePresets";
+import {
+  clearStickyEditRequest,
+  hasStickyEditRequest,
+  requestStickyEdit,
+} from "@features/canvas/sticky/stickyEditRequest";
 import {
   estimateTextHeight,
   estimateTextWidth,
   getLinePathBounds,
   getTextFont,
+  getStrokeDashPattern,
   getTextLineHeight,
   getTextRunFont,
   hasLinePathPoints,
   hitTestRectangle,
   measureTextLineWidth,
   parseRichText,
+  STICKY_COLORS,
+  STICKY_DRAG_TYPE,
 } from "@core/elements";
 import { findHitElement } from "@core/hitTest";
 import type {
@@ -46,6 +57,7 @@ import {
   drawSmoothStrokePath,
   getVisibleStrokeWidth,
 } from "@features/canvas/rendering/drawing";
+import { paintImageElement } from "@features/canvas/rendering/imageFrame";
 import {
   type CornerAction,
   findCornerAction,
@@ -78,6 +90,7 @@ import { SelectionShapeControls } from "@features/canvas/selection/components/Se
 import { SelectionStrokeControls } from "@features/canvas/selection/components/SelectionStrokeControls";
 import { SelectionTextControls } from "@features/canvas/selection/components/SelectionTextControls";
 import { SelectionToolbar } from "@features/canvas/selection/components/SelectionToolbar";
+import { StickyNotesLayer } from "@features/canvas/sticky/StickyNotesLayer";
 import { TextEditorOverlay } from "@features/canvas/text/TextEditorOverlay";
 import {
   getSelectedDrawElements,
@@ -122,6 +135,7 @@ interface FlipPreviewState {
   items: Map<string, FlipPreviewItem>;
 }
 
+const STICKY_FILL_COLORS = [STICKY_COLORS, []] as const;
 const FLIP_ANIMATION_DURATION_MS = 220;
 const SHIFT_CLICK_DESELECT_DRAG_THRESHOLD_PX = 4;
 const LINE_CLICK_DRAG_THRESHOLD_PX = 4;
@@ -215,6 +229,7 @@ const drawShapePath = (
   element: ShapeElement,
   rectangleRadius: number,
 ) => {
+  if (element.type === "rectangle" && tracePolygon(ctx, element)) return;
   if (element.type === "circle") {
     ctx.beginPath();
     ctx.ellipse(
@@ -302,12 +317,7 @@ const strokeShapeOutline = (
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   ctx.lineWidth = Math.max(1, element.strokeWidth);
-
-  if (element.strokeStyle === "dashed") {
-    ctx.setLineDash([8, 4]);
-  } else {
-    ctx.setLineDash([]);
-  }
+  ctx.setLineDash(getStrokeDashPattern(element.strokeStyle, element.strokeWidth));
 
   drawShapePath(ctx, element, rectangleRadius);
   ctx.stroke();
@@ -317,6 +327,7 @@ const strokeShapeOutline = (
 
 export const CanvasView = ({
   scene,
+  markerDarkMode,
   showDefaultEmptyState = true,
   shapeColors,
   strokeColors,
@@ -360,11 +371,13 @@ export const CanvasView = ({
   onShapeStrokeWidthChange,
   onShapeStrokeStyleChange,
   onDrawDefaultStrokeColorChange,
+  onLineStrokeStyleChange,
   onLineStartCapChange,
   onLineEndCapChange,
   onLineEditStart,
   onLineGeometryChange,
   onRectangleBorderRadiusChange,
+  onImageFrameChange,
   onGroupResizeStart,
   onGroupRotateStart,
   onResizeStart,
@@ -372,6 +385,7 @@ export const CanvasView = ({
   onTextCommit,
 }: CanvasViewProps) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [, setFontRevision] = useState(0);
   const editorWrapRef = useRef<HTMLDivElement>(null);
   const focusedEditingTextIdRef = useRef<string | null>(null);
   const [editingText, setEditingText] = useState<EditingTextState | null>(null);
@@ -402,6 +416,10 @@ export const CanvasView = ({
   const [marqueePreviewIds, setMarqueePreviewIds] = useState<string[]>([]);
   const [drawingSelection, setDrawingSelection] =
     useState<DrawingSelection | null>(null);
+  const [textCursorPreview, setTextCursorPreview] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
   const [drawSelection, setDrawSelection] = useState<DrawSelection | null>(
     null,
   );
@@ -453,6 +471,7 @@ export const CanvasView = ({
 
     const image = new window.Image();
     image.decoding = "async";
+    if (src.startsWith("https://url.shard.es/")) image.crossOrigin = "anonymous";
     image.onload = () => {
       setRenderTrigger((prev) => prev + 1);
     };
@@ -491,6 +510,17 @@ export const CanvasView = ({
     startX: number;
     startY: number;
   } | null>(null);
+  const textDragStartRef = useRef<{
+    screenX: number;
+    screenY: number;
+    startX: number;
+    startY: number;
+  } | null>(null);
+  const pendingTextEditRef = useRef<{
+    previousCount: number;
+    previousSelectedId: string | null;
+  } | null>(null);
+  const selectAllOnFocusRef = useRef(false);
   const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
   const contextMenuPointRef = useRef<{ x: number; y: number } | null>(null);
   const panStateRef = useRef<{ screenX: number; screenY: number } | null>(null);
@@ -567,6 +597,7 @@ export const CanvasView = ({
     scene.settings.theme === "dark" ||
     (scene.settings.theme === "system" &&
       document.documentElement.classList.contains("dark"));
+  const markerIsDark = markerDarkMode ?? isDarkMode;
   const shouldInvertColors =
     isDarkMode && scene.settings.colorScheme === "drawo";
 
@@ -715,6 +746,30 @@ export const CanvasView = ({
       }
     >
   >(new Map());
+  useEffect(() => {
+    const update = () => {
+      textLayoutCacheRef.current.clear();
+      setFontRevision((revision) => revision + 1);
+    };
+    document.fonts.addEventListener("loadingdone", update);
+    return () => document.fonts.removeEventListener("loadingdone", update);
+  }, []);
+
+  const fontshareFamiliesKey = useMemo(() => {
+    const names = new Set<string>();
+    for (const element of scene.elements) {
+      if ("fontFamily" in element && typeof element.fontFamily === "string") {
+        names.add(element.fontFamily);
+      }
+    }
+    return [...names].sort().join("\n");
+  }, [scene.elements]);
+
+  useEffect(() => {
+    void ensureSceneFontshareFonts(
+      fontshareFamiliesKey.split("\n").map((fontFamily) => ({ fontFamily })),
+    );
+  }, [fontshareFamiliesKey]);
 
   const getCachedRichTextLayout = (
     ctx: CanvasRenderingContext2D,
@@ -775,7 +830,7 @@ export const CanvasView = ({
 
         ctx.fillText(run.text, cursorX, baselineY);
 
-        if (run.strikethrough) {
+        if (run.strikethrough || run.underline) {
           const previousStrokeStyle = ctx.strokeStyle;
           const previousLineWidth = ctx.lineWidth;
 
@@ -788,6 +843,11 @@ export const CanvasView = ({
             ctx.moveTo(cursorX, strikeY);
             ctx.lineTo(cursorX + runWidth, strikeY);
             ctx.stroke();
+          }
+
+          if (run.underline) {
+            const underlineY = baselineY + style.fontSize * 0.12;
+            ctx.beginPath(); ctx.moveTo(cursorX, underlineY); ctx.lineTo(cursorX + runWidth, underlineY); ctx.stroke();
           }
 
           ctx.strokeStyle = previousStrokeStyle;
@@ -833,7 +893,7 @@ export const CanvasView = ({
 
         ctx.fillText(run.text, cursorX, baselineY);
 
-        if (run.strikethrough) {
+        if (run.strikethrough || run.underline) {
           const previousStrokeStyle = ctx.strokeStyle;
           const previousLineWidth = ctx.lineWidth;
 
@@ -846,6 +906,11 @@ export const CanvasView = ({
             ctx.moveTo(cursorX, strikeY);
             ctx.lineTo(cursorX + runWidth, strikeY);
             ctx.stroke();
+          }
+
+          if (run.underline) {
+            const underlineY = baselineY + style.fontSize * 0.12;
+            ctx.beginPath(); ctx.moveTo(cursorX, underlineY); ctx.lineTo(cursorX + runWidth, underlineY); ctx.stroke();
           }
 
           ctx.strokeStyle = previousStrokeStyle;
@@ -972,6 +1037,7 @@ export const CanvasView = ({
     if (
       element.type === "rectangle" ||
       element.type === "circle" ||
+      element.type === "sticky" ||
       element.type === "image" ||
       element.type === "svg"
     ) {
@@ -1603,12 +1669,75 @@ export const CanvasView = ({
       );
     }
 
+    const selectedStickyNotes = scene.elements.filter(
+      (element) => selectedIds.includes(element.id) && element.type === "sticky",
+    );
+    if (
+      selectedStickyNotes.length > 0 &&
+      selectedStickyNotes.length === selectedIds.length
+    ) {
+      return (
+        <div style={{ display: "flex", alignItems: "center" }}>
+          <SelectionShapeControls
+            scene={scene}
+            shapeColors={STICKY_FILL_COLORS}
+            selectedIds={selectedIds}
+            localeMessages={localeMessages}
+            customDrawColorPickerWrapRef={customDrawColorPickerWrapRef}
+            customDrawColorPickerContentRef={customDrawColorPickerContentRef}
+            customDrawColorPickerColor={customDrawColorPickerColor}
+            setCustomDrawColorPickerColor={setCustomDrawColorPickerColor}
+            onShapeFillColorChange={onShapeFillColorChange}
+            onShapeFillStyleChange={onShapeFillStyleChange}
+            onShapeStrokeColorChange={onShapeStrokeColorChange}
+            onShapeStrokeWidthChange={onShapeStrokeWidthChange}
+            onShapeStrokeStyleChange={onShapeStrokeStyleChange}
+            uniColor={uniColor}
+            activeSelectId={activeSelectId}
+            setActiveSelectId={setActiveSelectId}
+            fillOnly
+          />
+          <SelectionTextControls
+            scene={scene}
+            selectedIds={selectedIds}
+            localeMessages={localeMessages}
+            editor={editor}
+            editingText={editingText}
+            setEditingText={setEditingText}
+            worldToScreen={worldToScreen}
+            toggleEditorMark={toggleEditorMark}
+            onTextCommit={onTextCommit}
+            onTextFontFamilyChange={onTextFontFamilyChange}
+            onTextFontSizeChange={onTextFontSizeChange}
+            onTextFontWeightChange={onTextFontWeightChange}
+            onTextFontStyleChange={onTextFontStyleChange}
+            onTextAlignChange={onTextAlignChange}
+            onTextColorChange={onTextColorChange}
+            shapeColors={shapeColors}
+            customDrawColorPickerWrapRef={customDrawColorPickerWrapRef}
+            customDrawColorPickerContentRef={customDrawColorPickerContentRef}
+            customDrawColorPickerColor={customDrawColorPickerColor}
+            setCustomDrawColorPickerColor={setCustomDrawColorPickerColor}
+            activeSelectId={activeSelectId}
+            setActiveSelectId={setActiveSelectId}
+          />
+        </div>
+      );
+    }
+
     const selectedImageElements = getSelectedImageElements(
       scene.elements,
       selectedIds,
     );
     if (selectedImageElements.length > 0) {
-      return <SelectionImageControls />;
+      return (
+        <SelectionImageControls
+          scene={scene}
+          selectedIds={selectedIds}
+          localeMessages={localeMessages}
+          onImageFrameChange={onImageFrameChange}
+        />
+      );
     }
 
     const selectedShapeElements = getSelectedShapeElements(
@@ -1654,6 +1783,7 @@ export const CanvasView = ({
         onDrawStrokeWidthChange={onDrawStrokeWidthChange}
         onDrawStrokeColorChange={onDrawStrokeColorChange}
         onDrawDefaultStrokeColorChange={onDrawDefaultStrokeColorChange}
+        onLineStrokeStyleChange={onLineStrokeStyleChange}
         onLineStartCapChange={onLineStartCapChange}
         onLineEndCapChange={onLineEndCapChange}
         uniColor={uniColor}
@@ -1785,12 +1915,16 @@ export const CanvasView = ({
   const getDrawingBounds = (selection: DrawingSelection): ElementBounds => {
     const dx = selection.currentX - selection.startX;
     const dy = selection.currentY - selection.startY;
+    const lockAspect = selection.lockAspect || (
+      (selection.type === "rectangle" || selection.type === "circle") &&
+      getShapePreset(scene.settings.shapeDefaults.preset).square
+    );
 
     if (selection.fromCenter) {
       let halfWidth = Math.abs(dx);
       let halfHeight = Math.abs(dy);
 
-      if (selection.lockAspect) {
+      if (lockAspect) {
         const size = Math.max(halfWidth, halfHeight);
         halfWidth = size;
         halfHeight = size;
@@ -1804,7 +1938,7 @@ export const CanvasView = ({
       };
     }
 
-    if (selection.lockAspect) {
+    if (lockAspect) {
       const size = Math.max(Math.abs(dx), Math.abs(dy));
       return {
         x: dx >= 0 ? selection.startX : selection.startX - size,
@@ -1987,15 +2121,32 @@ export const CanvasView = ({
         fontWeight: shapeTextElement.fontWeight,
         fontStyle: shapeTextElement.fontStyle,
       });
+      const isSticky = element.type === "sticky";
+      const stickyPadX = 28;
+      const stickyPadY = 26;
       const maxTextWidth = Math.max(
         16,
-        element.width - SHAPE_TEXT_HORIZONTAL_PADDING_PX * 2,
+        element.width -
+          (isSticky ? stickyPadX : SHAPE_TEXT_HORIZONTAL_PADDING_PX) * 2,
       );
-      const clampedWidth = Math.min(measured.width, maxTextWidth);
-      const anchorX = getShapeTextAnchorX(element, element.textAlign);
-      const anchorY = element.y + element.height / 2 - measured.height / 2;
+      const clampedWidth = isSticky
+        ? maxTextWidth
+        : Math.min(measured.width, maxTextWidth);
+      const anchorX = isSticky
+        ? element.textAlign === "center"
+          ? element.x + element.width / 2
+          : element.textAlign === "right" || element.textAlign === "end"
+            ? element.x + element.width - stickyPadX
+            : element.x + stickyPadX
+        : getShapeTextAnchorX(element, element.textAlign);
+      const anchorY = isSticky
+        ? element.y + stickyPadY
+        : element.y + element.height / 2 - measured.height / 2;
       const startX = getAlignedStartX(anchorX, clampedWidth, element.textAlign);
       const screenPosition = worldToScreen(startX, anchorY);
+      const editorHeight = isSticky
+        ? Math.max(measured.height, element.height - stickyPadY * 2)
+        : measured.height;
 
       setEditingDocument(deserializeRichTextDocument(element.text));
 
@@ -2007,7 +2158,7 @@ export const CanvasView = ({
         left: screenPosition.x,
         top: screenPosition.y,
         width: clampedWidth * camera.zoom,
-        height: measured.height * camera.zoom,
+        height: editorHeight * camera.zoom,
         maxWidth: maxTextWidth * camera.zoom,
         style: {
           fontFamily: element.fontFamily,
@@ -2022,6 +2173,60 @@ export const CanvasView = ({
     [camera.zoom, measureRichTextLayout, worldToScreen],
   );
   /* eslint-enable react-hooks/preserve-manual-memoization */
+
+  useEffect(() => {
+    if (drawingTool !== "text") {
+      textDragStartRef.current = null;
+      setTextCursorPreview(null);
+      return;
+    }
+
+    if (editingText) {
+      setTextCursorPreview(null);
+      return;
+    }
+
+    const pointer = lastPointerRef.current;
+    if (pointer) {
+      setTextCursorPreview(pointer);
+    }
+  }, [drawingTool, editingText]);
+
+  useEffect(() => {
+    const pending = pendingTextEditRef.current;
+    if (!pending) {
+      return;
+    }
+
+    if (scene.elements.length <= pending.previousCount) {
+      return;
+    }
+
+    const id = selectedIds[0];
+    if (!id || id === pending.previousSelectedId) {
+      return;
+    }
+
+    const element = scene.elements.find((item) => item.id === id);
+    if (!element || element.type !== "text") {
+      return;
+    }
+
+    pendingTextEditRef.current = null;
+    beginTextEditing(element);
+  }, [beginTextEditing, scene.elements, selectedIds]);
+
+  useEffect(() => {
+    if (!hasStickyEditRequest()) {
+      return;
+    }
+
+    clearStickyEditRequest();
+    const element = scene.elements.find((item) => item.id === selectedIds[0]);
+    if (element?.type === "sticky") {
+      beginTextEditing(element);
+    }
+  }, [beginTextEditing, scene.elements, selectedIds]);
 
   const commitEditingText = (nextValue?: string) => {
     if (!editingText) {
@@ -2108,6 +2313,42 @@ export const CanvasView = ({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
+    const drawTextPlacementPreview = (
+      previewCtx: CanvasRenderingContext2D,
+      x: number,
+      y: number,
+      fontSize: number,
+    ) => {
+      const previewTextElement: TextElement = {
+        id: "preview-text",
+        type: "text",
+        rotation: 0,
+        x,
+        y: y + fontSize,
+        text: localeMessages.canvas.newText,
+        fontFamily: "Shantell Sans, sans-serif",
+        opacity: 100,
+        fontSize,
+        fontWeight: "200",
+        fontStyle: "normal",
+        color: scene.settings.shapeDefaults.textColor,
+        textAlign: "left",
+      };
+
+      previewCtx.save();
+      previewCtx.globalAlpha = 0.5;
+      previewCtx.font = getTextFont(previewTextElement);
+      previewCtx.fillStyle = toThemeColor(previewTextElement.color);
+      previewCtx.textAlign = "left";
+      previewCtx.textBaseline = "alphabetic";
+      previewCtx.fillText(
+        previewTextElement.text,
+        previewTextElement.x,
+        previewTextElement.y,
+      );
+      previewCtx.restore();
+    };
+
     const canvasStyles = getComputedStyle(canvas);
     const accentColor =
       canvasStyles.getPropertyValue("--accent").trim() || "#7c5cff";
@@ -2180,6 +2421,7 @@ export const CanvasView = ({
       renderCtx.translate(-center.x, -center.y);
     };
 
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = scene.settings.drawDefaults.canvas;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -2276,7 +2518,8 @@ export const CanvasView = ({
           element.type === "draw" ||
           element.type === "image" ||
           element.type === "rectangle" ||
-          element.type === "circle"
+          element.type === "circle" ||
+          element.type === "sticky"
         ) {
           cullBounds = {
             x: element.x,
@@ -2317,7 +2560,7 @@ export const CanvasView = ({
         ctx.translate(element.x, element.y);
 
         if (element.points.length > 0) {
-          const renderStyle = getDrawRenderStyle(drawMode, isDarkMode);
+          const renderStyle = getDrawRenderStyle(drawMode, markerIsDark);
           const previousComposite = ctx.globalCompositeOperation;
           const previousAlpha = ctx.globalAlpha;
           ctx.globalCompositeOperation = renderStyle.compositeOperation;
@@ -2422,10 +2665,6 @@ export const CanvasView = ({
         const image = imageElement.src
           ? getCachedImage(imageElement.src)
           : null;
-        const cornerRadius = Math.min(
-          16 / camera.zoom,
-          Math.min(imageElement.width, imageElement.height) / 6,
-        );
 
         ctx.save();
         applyFlipPreviewTransform(ctx, bounds, imageElement.id);
@@ -2441,67 +2680,13 @@ export const CanvasView = ({
           ctx.translate(-center.x, -center.y);
         }
 
-        ctx.shadowColor = "rgba(15, 23, 42, 0.14)";
-        ctx.shadowBlur = 18 / camera.zoom;
-        ctx.shadowOffsetY = 6 / camera.zoom;
-        ctx.fillStyle = toThemeColor(scene.settings.shapeDefaults.fill);
-        drawRoundedRect(
+        paintImageElement(
           ctx,
-          imageElement.x,
-          imageElement.y,
-          imageElement.width,
-          imageElement.height,
-          cornerRadius,
+          imageElement,
+          image,
+          toThemeColor(scene.settings.drawDefaults.canvas),
+          camera.zoom,
         );
-        ctx.fill();
-
-        ctx.save();
-        drawRoundedRect(
-          ctx,
-          imageElement.x,
-          imageElement.y,
-          imageElement.width,
-          imageElement.height,
-          cornerRadius,
-        );
-        ctx.clip();
-
-        if (
-          image &&
-          image.complete &&
-          image.naturalWidth > 0 &&
-          image.naturalHeight > 0
-        ) {
-          ctx.drawImage(
-            image,
-            imageElement.x,
-            imageElement.y,
-            imageElement.width,
-            imageElement.height,
-          );
-        } else {
-          ctx.fillStyle = toThemeColor("#e6e7e8");
-          ctx.fillRect(
-            imageElement.x,
-            imageElement.y,
-            imageElement.width,
-            imageElement.height,
-          );
-        }
-        ctx.restore();
-
-        ctx.shadowColor = "transparent";
-        ctx.strokeStyle = toThemeColor("rgba(15, 23, 42, 0.08)");
-        ctx.lineWidth = 1 / camera.zoom;
-        drawRoundedRect(
-          ctx,
-          imageElement.x,
-          imageElement.y,
-          imageElement.width,
-          imageElement.height,
-          cornerRadius,
-        );
-        ctx.stroke();
         ctx.globalAlpha = previousAlpha;
 
         if (shouldShowElementSelection) {
@@ -2531,6 +2716,31 @@ export const CanvasView = ({
         }
 
         ctx.restore();
+        continue;
+      }
+
+      if (element.type === "sticky") {
+        if (shouldShowElementSelection || isMarqueePreview) {
+          const bounds = {
+            x: element.x,
+            y: element.y,
+            width: element.width,
+            height: element.height,
+          };
+
+          ctx.save();
+          ctx.strokeStyle = shouldShowElementSelection
+            ? isMultiSelection
+              ? accentSelectionColor
+              : accentColor
+            : accentColor;
+          ctx.lineWidth = 1 / camera.zoom;
+          ctx.strokeRect(bounds.x, bounds.y, bounds.width, bounds.height);
+          if (shouldShowElementSelection && canTransformSelection) {
+            drawResizeHandles(ctx, bounds, camera.zoom, accentColor);
+          }
+          ctx.restore();
+        }
         continue;
       }
 
@@ -2596,14 +2806,7 @@ export const CanvasView = ({
             );
             ctx.clip();
           } else {
-            drawRoundedRect(
-              ctx,
-              element.x,
-              element.y,
-              element.width,
-              element.height,
-              rectangleRadius,
-            );
+            drawShapePath(ctx, element, rectangleRadius);
             ctx.clip();
           }
 
@@ -2644,7 +2847,7 @@ export const CanvasView = ({
         if (shouldShowElementSelection && canTransformSelection) {
           drawResizeHandles(ctx, bounds, camera.zoom, accentColor);
 
-          if (element.type === "rectangle") {
+          if (element.type === "rectangle" && !element.shapeKind) {
             const pointer = lastPointerRef.current;
             const isHoveringSelectedRectangle =
               pointer && hitTestRectangle(element, pointer.x, pointer.y);
@@ -2727,6 +2930,20 @@ export const CanvasView = ({
       }
 
       if (element.type === "svg") {
+        const image = getCachedImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(element.svg)}`);
+        if (image?.complete && image.naturalWidth) {
+          const cx = element.x + element.width / 2, cy = element.y + element.height / 2;
+          ctx.save(); ctx.translate(cx, cy); ctx.rotate(rotationRadians); ctx.translate(-cx, -cy);
+          ctx.globalAlpha *= elementOpacity;
+          ctx.drawImage(image, element.x, element.y, element.width, element.height);
+          ctx.restore();
+        }
+        if (shouldShowElementSelection) {
+          ctx.save(); ctx.strokeStyle = accentColor; ctx.lineWidth = 1 / camera.zoom;
+          ctx.strokeRect(element.x, element.y, element.width, element.height);
+          if (canTransformSelection) drawResizeHandles(ctx, { x: element.x, y: element.y, width: element.width, height: element.height }, camera.zoom, accentColor);
+          ctx.restore();
+        }
         continue;
       }
 
@@ -2879,20 +3096,14 @@ export const CanvasView = ({
 
       if (drawingSelection.type === "rectangle") {
         ctx.fillStyle = toThemeColor(scene.settings.shapeDefaults.fill);
-        ctx.fillRect(
-          drawingBounds.x,
-          drawingBounds.y,
-          drawingBounds.width,
-          drawingBounds.height,
-        );
+        const preset = getShapePreset(scene.settings.shapeDefaults.preset);
+        const preview = { ...drawingBounds, shapeKind: preset.polygon };
+        if (!tracePolygon(ctx, preview)) drawRoundedRect(ctx, drawingBounds.x, drawingBounds.y,
+          drawingBounds.width, drawingBounds.height, preset.rounded ? 18 : 0);
+        ctx.fill();
         ctx.strokeStyle = accentColor;
         ctx.lineWidth = 1 / camera.zoom;
-        ctx.strokeRect(
-          drawingBounds.x,
-          drawingBounds.y,
-          drawingBounds.width,
-          drawingBounds.height,
-        );
+        ctx.stroke();
       } else if (drawingSelection.type === "circle") {
         const centerX = drawingBounds.x + drawingBounds.width / 2;
         const centerY = drawingBounds.y + drawingBounds.height / 2;
@@ -2936,32 +3147,32 @@ export const CanvasView = ({
         ctx.stroke();
       } else {
         const fontSize = Math.max(10, Math.round(drawingBounds.height));
-        const previewTextElement: TextElement = {
-          id: "preview-text",
-          type: "text",
-          rotation: 0,
-          x: drawingBounds.x,
-          y: drawingBounds.y + fontSize,
-          text: localeMessages.canvas.newText,
-          fontFamily: "Shantell Sans, sans-serif",
-          opacity: 100,
+        drawTextPlacementPreview(
+          ctx,
+          drawingBounds.x,
+          drawingBounds.y,
           fontSize,
-          fontWeight: "200",
-          fontStyle: "normal",
-          color: scene.settings.shapeDefaults.textColor,
-          textAlign: "left",
-        };
-
-        ctx.font = getTextFont(previewTextElement);
-        ctx.fillStyle = toThemeColor(previewTextElement.color);
-        ctx.textAlign = "left";
-        ctx.textBaseline = "alphabetic";
-        ctx.fillText(
-          previewTextElement.text,
-          previewTextElement.x,
-          previewTextElement.y,
         );
       }
+    }
+
+    if (
+      drawingTool === "text" &&
+      textCursorPreview &&
+      !drawingSelection &&
+      !editingText
+    ) {
+      const snapCoord = (value: number) =>
+        scene.settings.snapToGrid
+          ? Math.round(value / scene.settings.gridSize) * scene.settings.gridSize
+          : value;
+
+      drawTextPlacementPreview(
+        ctx,
+        snapCoord(textCursorPreview.x),
+        snapCoord(textCursorPreview.y),
+        DEFAULT_TEXT_FONT_SIZE,
+      );
     }
 
     if (lineChain && lineChain.points.length > 0 && lineChain.preview) {
@@ -2990,7 +3201,7 @@ export const CanvasView = ({
     if (drawSelection && drawSelection.points.length > 0) {
       const renderStyle = getDrawRenderStyle(
         drawSelection.drawMode,
-        isDarkMode,
+        markerIsDark,
       );
       const previousComposite = ctx.globalCompositeOperation;
       const previousAlpha = ctx.globalAlpha;
@@ -3085,6 +3296,15 @@ export const CanvasView = ({
     requestAnimationFrame(() => {
       try {
         ReactEditor.focus(editor);
+        if (selectAllOnFocusRef.current) {
+          selectAllOnFocusRef.current = false;
+          Transforms.select(editor, {
+            anchor: Editor.start(editor, []),
+            focus: Editor.end(editor, []),
+          });
+          return;
+        }
+
         const end = Editor.end(editor, []);
         Transforms.select(editor, end);
       } catch (error) {
@@ -3223,7 +3443,8 @@ export const CanvasView = ({
         !selectedElement ||
         (selectedElement.type !== "text" &&
           selectedElement.type !== "rectangle" &&
-          selectedElement.type !== "circle")
+          selectedElement.type !== "circle" &&
+          selectedElement.type !== "sticky")
       ) {
         return;
       }
@@ -3339,9 +3560,13 @@ export const CanvasView = ({
   }, []);
 
   const handleDragOver = (event: React.DragEvent<HTMLCanvasElement>) => {
-    if (
-      !Array.from(event.dataTransfer.items).some((item) => item.kind === "file")
-    ) {
+    const dragTypes = Array.from(event.dataTransfer.types);
+    const isStickyDrop =
+      dragTypes.includes(STICKY_DRAG_TYPE) || dragTypes.includes("text/plain");
+    const hasFiles = Array.from(event.dataTransfer.items).some(
+      (item) => item.kind === "file",
+    );
+    if (!isStickyDrop && !hasFiles) {
       return;
     }
 
@@ -3350,10 +3575,14 @@ export const CanvasView = ({
   };
 
   const handleDrop = (event: React.DragEvent<HTMLCanvasElement>) => {
+    const stickyPayload =
+      event.dataTransfer.getData(STICKY_DRAG_TYPE) ||
+      event.dataTransfer.getData("text/plain");
+    const isStickyDrop = stickyPayload === "drawo-sticky";
     const files = Array.from(event.dataTransfer.files).filter((file) =>
       file.type.startsWith("image/"),
     );
-    if (files.length === 0) {
+    if (!isStickyDrop && files.length === 0) {
       return;
     }
 
@@ -3368,6 +3597,11 @@ export const CanvasView = ({
     const screenX = event.clientX - rect.left;
     const screenY = event.clientY - rect.top;
     const point = screenToWorld(screenX, screenY);
+    if (isStickyDrop) {
+      requestStickyEdit();
+      onCreateElement("sticky", point.x, point.y, localeMessages);
+      return;
+    }
     onDropImageFiles(files, point.x, point.y);
   };
 
@@ -3475,6 +3709,15 @@ export const CanvasView = ({
           };
         }
         setDrawingSelection(null);
+      } else if (drawingTool === "text") {
+        textDragStartRef.current = {
+          screenX,
+          screenY,
+          startX: pointer.x,
+          startY: pointer.y,
+        };
+        setDrawingSelection(null);
+        setTextCursorPreview(null);
       } else {
         setDrawingSelection({
           type: drawingTool,
@@ -3495,6 +3738,8 @@ export const CanvasView = ({
         setCanvasCursor("quill");
       } else if (drawingTool === "marker") {
         setCanvasCursor("marker");
+      } else if (drawingTool === "text") {
+        setCanvasCursor("text");
       } else {
         setCanvasCursor("crosshair");
       }
@@ -3684,6 +3929,7 @@ export const CanvasView = ({
 
           if (
             selectedElement?.type === "rectangle" &&
+            !selectedElement.shapeKind &&
             getHoveredRectangleRadiusHandle(
               selectedElement,
               localPoint.x,
@@ -3907,6 +4153,58 @@ export const CanvasView = ({
     }
 
     if (drawingTool) {
+      if (drawingTool === "text") {
+        if (editingText) {
+          setTextCursorPreview(null);
+          setCanvasCursor("text");
+          return;
+        }
+
+        const textDragStart = textDragStartRef.current;
+        if (textDragStart) {
+          const movedDistance = Math.hypot(
+            screenX - textDragStart.screenX,
+            screenY - textDragStart.screenY,
+          );
+
+          if (movedDistance >= LINE_CLICK_DRAG_THRESHOLD_PX) {
+            setDrawingSelection({
+              type: "text",
+              startX: textDragStart.startX,
+              startY: textDragStart.startY,
+              currentX: pointer.x,
+              currentY: pointer.y,
+              fromCenter: e.altKey,
+              lockAspect: e.shiftKey,
+            });
+            textDragStartRef.current = null;
+            setTextCursorPreview(null);
+          } else {
+            setTextCursorPreview({ x: pointer.x, y: pointer.y });
+          }
+        } else if (drawingSelection?.type === "text") {
+          setDrawingSelection((current) => {
+            if (!current) {
+              return current;
+            }
+
+            return {
+              ...current,
+              currentX: pointer.x,
+              currentY: pointer.y,
+              fromCenter: e.altKey,
+              lockAspect: e.shiftKey,
+            };
+          });
+          setTextCursorPreview(null);
+        } else {
+          setTextCursorPreview({ x: pointer.x, y: pointer.y });
+        }
+
+        setCanvasCursor("text");
+        return;
+      }
+
       if (drawingTool === "line") {
         const activeLineChain = lineChainRef.current;
         if (activeLineChain && activeLineChain.points.length > 0) {
@@ -4313,6 +4611,53 @@ export const CanvasView = ({
     }
 
     if (drawingTool) {
+      if (drawingTool === "text") {
+        const textDragStart = textDragStartRef.current;
+        const textSelection =
+          drawingSelection?.type === "text" ? drawingSelection : null;
+        textDragStartRef.current = null;
+        setDrawingSelection(null);
+
+        const placeText = (
+          x: number,
+          y: number,
+          bounds?: ElementBounds,
+        ) => {
+          selectAllOnFocusRef.current = true;
+          pendingTextEditRef.current = {
+            previousCount: scene.elements.length,
+            previousSelectedId: selectedIds[0] ?? null,
+          };
+          onCreateElement("text", x, y, localeMessages, bounds);
+        };
+
+        if (textSelection) {
+          const bounds = getDrawingBounds(textSelection);
+          const dragged =
+            Math.hypot(
+              (textSelection.currentX - textSelection.startX) * camera.zoom,
+              (textSelection.currentY - textSelection.startY) * camera.zoom,
+            ) >= LINE_CLICK_DRAG_THRESHOLD_PX;
+
+          if (dragged && bounds.height >= 8) {
+            placeText(bounds.x, bounds.y, bounds);
+          } else {
+            placeText(textSelection.startX, textSelection.startY);
+          }
+        } else if (textDragStart) {
+          const pointer = lastPointerRef.current;
+          placeText(
+            pointer?.x ?? textDragStart.startX,
+            pointer?.y ?? textDragStart.startY,
+          );
+        }
+
+        setActiveRadiusElementId(null);
+        setActiveRadiusHandle(null);
+        setCanvasCursor("text");
+        return;
+      }
+
       if (drawingTool === "line") {
         const pendingLineStart = lineDragStartRef.current;
         if (pendingLineStart) {
@@ -4555,6 +4900,7 @@ export const CanvasView = ({
 
   const handlePointerLeave = () => {
     lastPointerRef.current = null;
+    setTextCursorPreview(null);
 
     if (isMiddleMousePanningRef.current) {
       setCanvasCursor("grabbing");
@@ -4576,6 +4922,8 @@ export const CanvasView = ({
         setCanvasCursor("quill");
       } else if (drawingTool === "marker") {
         setCanvasCursor("marker");
+      } else if (drawingTool === "text") {
+        setCanvasCursor("text");
       } else {
         setCanvasCursor("crosshair");
       }
@@ -4662,7 +5010,8 @@ export const CanvasView = ({
       !element ||
       (element.type !== "text" &&
         element.type !== "rectangle" &&
-        element.type !== "circle")
+        element.type !== "circle" &&
+        element.type !== "sticky")
     ) {
       return;
     }
@@ -4963,6 +5312,13 @@ export const CanvasView = ({
           }}
         />
       </CanvasContextMenu>
+      <StickyNotesLayer
+        notes={scene.elements.filter((element) => element.type === "sticky")}
+        camera={camera}
+        selectedIds={selectedIds}
+        editingId={editingText?.id ?? null}
+        placeholder={localeMessages.canvas.stickyPlaceholder}
+      />
       {showDefaultEmptyState &&
         scene.elements.length === 0 &&
         !drawingSelection &&
@@ -4978,8 +5334,6 @@ export const CanvasView = ({
         editingDocument={editingDocument}
         editorSessionKey={editorSessionKey}
         cameraZoom={camera.zoom}
-        setEditingDocument={setEditingDocument}
-        setEditingText={setEditingText}
         toThemeColor={toThemeColor}
         getTextLineHeight={getTextLineHeight}
         onEditorChange={handleEditorChange}
@@ -4994,7 +5348,9 @@ export const CanvasView = ({
           top={selectionToolbarOverlay.top}
           viewportWidth={canvasSize.width}
         >
-          {renderSelectionBarContents()}
+          <div className="selection-toolbar-controls">
+            {renderSelectionBarContents()}
+          </div>
         </SelectionToolbar>
       )}
     </div>

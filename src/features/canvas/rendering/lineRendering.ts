@@ -1,4 +1,5 @@
 import {
+  getStrokeDashPattern,
   hasLinePathPoints,
   type LineCap,
   type LineElement,
@@ -304,6 +305,105 @@ export const renderLineElement = ({
     ctx.restore();
   };
 
+  const drawTriangleOutlineCap = (
+    x: number,
+    y: number,
+    angle: number,
+    isEnd: boolean,
+  ) => {
+    const capLength = capSize * 1.12;
+    const capHalfWidth = capSize * 0.66;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(isEnd ? angle : angle + Math.PI);
+    ctx.strokeStyle = toThemeColor(lineElement.stroke);
+    ctx.lineWidth = Math.max(1, lineElement.strokeWidth);
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(capLength, 0);
+    ctx.lineTo(capLength * 0.04, -capHalfWidth);
+    ctx.lineTo(capLength * 0.04, capHalfWidth);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  const drawDiamondOutlineCap = (
+    x: number,
+    y: number,
+    angle: number,
+    isEnd: boolean,
+  ) => {
+    const capLength = capSize * 1.3;
+    const capHalfWidth = capSize * 0.6;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(isEnd ? angle : angle + Math.PI);
+    ctx.strokeStyle = toThemeColor(lineElement.stroke);
+    ctx.lineWidth = Math.max(1, lineElement.strokeWidth);
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(capLength * 0.5, -capHalfWidth);
+    ctx.lineTo(capLength, 0);
+    ctx.lineTo(capLength * 0.5, capHalfWidth);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  const drawCircleOutlineCap = (
+    x: number,
+    y: number,
+    angle: number,
+    isEnd: boolean,
+  ) => {
+    const radius = capSize * 0.62;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(isEnd ? angle : angle + Math.PI);
+    ctx.strokeStyle = toThemeColor(lineElement.stroke);
+    ctx.lineWidth = Math.max(1, lineElement.strokeWidth);
+    ctx.beginPath();
+    ctx.arc(radius, 0, radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  const drawRoundDotCap = (
+    x: number,
+    y: number,
+  ) => {
+    const radius = capSize * 0.42;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = toThemeColor(lineElement.stroke);
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  };
+
+  const drawBarCap = (
+    x: number,
+    y: number,
+    angle: number,
+    isEnd: boolean,
+  ) => {
+    const halfLength = capSize * 0.62;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(isEnd ? angle : angle + Math.PI);
+    ctx.strokeStyle = toThemeColor(lineElement.stroke);
+    ctx.lineWidth = Math.max(1, lineElement.strokeWidth);
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(0, -halfLength);
+    ctx.lineTo(0, halfLength);
+    ctx.stroke();
+    ctx.restore();
+  };
+
   const startTangent = linePathPoints
     ? {
         x: linePathPoints[1].x - linePathPoints[0].x,
@@ -338,6 +438,9 @@ export const renderLineElement = ({
   ctx.lineWidth = lineElement.strokeWidth;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
+  ctx.setLineDash(
+    getStrokeDashPattern(lineElement.strokeStyle, lineElement.strokeWidth),
+  );
   ctx.beginPath();
   if (linePathPoints) {
     drawSmoothLinePath(ctx, linePathPoints);
@@ -350,6 +453,7 @@ export const renderLineElement = ({
     }
   }
   ctx.stroke();
+  ctx.setLineDash([]);
 
   if (linePathPoints && linePathPoints.length > 1) {
     const knotRadius = Math.max(lineElement.strokeWidth * 0.52, 1);
@@ -388,7 +492,29 @@ export const renderLineElement = ({
       drawCircularArrowCap(x, y, angle, isEnd);
       return;
     }
-    drawDiamondCap(x, y, angle, isEnd);
+    if (cap === "diamond arrow") {
+      drawDiamondCap(x, y, angle, isEnd);
+      return;
+    }
+    if (cap === "triangle outline") {
+      drawTriangleOutlineCap(x, y, angle, isEnd);
+      return;
+    }
+    if (cap === "diamond outline") {
+      drawDiamondOutlineCap(x, y, angle, isEnd);
+      return;
+    }
+    if (cap === "circle outline") {
+      drawCircleOutlineCap(x, y, angle, isEnd);
+      return;
+    }
+    if (cap === "round dot") {
+      drawRoundDotCap(x, y);
+      return;
+    }
+    if (cap === "bar") {
+      drawBarCap(x, y, angle, isEnd);
+    }
   };
 
   renderLineCap(lineElement.startCap, start.x, start.y, startAngle, false);

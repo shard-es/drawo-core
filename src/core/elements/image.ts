@@ -18,6 +18,7 @@ export interface ImageElement {
   naturalWidth: number;
   naturalHeight: number;
   isAnimated?: boolean;
+  attribution?: { author?: string; source_page?: string; description?: string };
 }
 
 export const hitTestImage = (

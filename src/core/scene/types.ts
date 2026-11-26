@@ -11,7 +11,6 @@ export interface SceneSettings {
   gridStyle: "dots" | "squares";
   snapToGrid: boolean;
   smartGuides: boolean;
-  shapeRecognition: boolean;
   quillDrawOptimizations: boolean;
   gridSize: number;
   theme: "light" | "dark" | "system";
@@ -40,6 +39,7 @@ export interface SceneSettings {
     quillStrokeWidth: number;
   };
   shapeDefaults: {
+    preset?: string;
     fill: string;
     stroke: string;
     textColor: string;
@@ -52,6 +52,7 @@ export interface SceneSettings {
     shadow: boolean;
     color: string;
   };
+  imageFramesInitialized: boolean;
 }
 
 export interface Scene {
@@ -83,7 +84,8 @@ export type NewElementType =
   | "quill"
   | "draw"
   | "marker"
-  | "line";
+  | "line"
+  | "sticky";
 
 export const initScene = (): Scene => ({
   elements: [],
@@ -95,7 +97,6 @@ export const initScene = (): Scene => ({
     gridStyle: "dots",
     snapToGrid: false,
     smartGuides: true,
-    shapeRecognition: false,
     quillDrawOptimizations: true,
     gridSize: 24,
     theme: "light",
@@ -124,5 +125,6 @@ export const initScene = (): Scene => ({
       shadow: false,
       color: "#FF1A28",
     },
+    imageFramesInitialized: true,
   },
 });

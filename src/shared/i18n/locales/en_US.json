@@ -7,20 +7,18 @@
     "snapToGrid": "Snap to grid",
     "smartGuides": "Smart guides",
     "quillDrawOptimizations": "Quill stroke optimization",
-    "shapeRecognition": "Shape recognition",
     "theme": "Theme",
     "themes": "Themes...",
     "language": "Language",
-    "quickActions": "Quick actions",
     "clearCanvas": "Clear canvas",
     "saveProject": "Save to... (.drawo)",
     "exportProject": "Export image",
     "openProject": "Open (.drawo)",
+    "home": "Back to studio",
+    "renameProject": "Rename project",
     "zenMode": "Zen mode",
     "presentationMode": "View mode",
     "colorProfile": "Color profile",
-    "home": "Go to home",
-    "renameProject": "Rename project...",
 
     "file": "File",
     "edit": "Edit",
@@ -29,14 +27,30 @@
     "text": "Text",
     "organize": "Organize",
     "settings": "Settings",
-    "donate": "Donate",
     "organizeActions": {
       "alignLeft": "Align left",
       "alignCenter": "Align center",
       "alignRight": "Align right",
       "alignTop": "Align top",
       "alignMiddle": "Align middle",
-      "alignBottom": "Align bottom"
+      "alignBottom": "Align bottom",
+      "distributeHorizontal": "Distribute horizontally",
+      "distributeVertical": "Distribute vertically"
+    },
+    "commands": {
+      "newCanvas": "New",
+      "undo": "Undo",
+      "redo": "Redo",
+      "deselect": "Deselect",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "zoomReset": "Zoom to 100%",
+      "fitContent": "Fit content",
+      "fitSelection": "Fit selection",
+      "flipHorizontal": "Flip horizontal",
+      "flipVertical": "Flip vertical",
+      "increaseFontSize": "Increase size",
+      "decreaseFontSize": "Decrease size"
     }
   },
   "dialogs": {
@@ -59,6 +73,14 @@
       "confirm": "Clear",
       "cancel": "Cancel"
     },
+    "renameProject": {
+      "title": "Rename project",
+      "description": "Choose a new name for this project.",
+      "label": "Project name",
+      "placeholder": "Untitled project",
+      "confirm": "Rename",
+      "cancel": "Cancel"
+    },
     "openProject": {
       "title": "Open project?",
       "description": "This will replace the current project and discard unsaved changes.",
@@ -66,14 +88,6 @@
       "cancel": "Cancel",
       "invalidExtension": "Only .drawo files can be opened",
       "invalidFile": "The .drawo file is invalid"
-    },
-    "renameProject": {
-      "title": "Rename project",
-      "description": "Enter a new name for this project.",
-      "label": "Name",
-      "placeholder": "My project",
-      "confirm": "Save",
-      "cancel": "Cancel"
     },
     "exportImage": {
       "title": "Export image",
@@ -105,6 +119,7 @@
     "line": "Line",
     "quill": "Quill",
     "laser": "Laser pointer",
+    "sticky": "Sticky note",
     "marker": "Marker",
     "pen": "Pen"
   },
@@ -126,10 +141,14 @@
     "strokeWidth": "Stroke width",
     "fontFamily": "Font family",
     "fontSize": "Font size",
+    "moreFonts": "More fonts",
+    "fontCount": "{count} fonts",
     "bold": "Bold",
     "italic": "Italic",
     "strikethrough": "Strikethrough",
     "strokeColor": "Stroke color",
+    "strokeStyle": "Line style",
+    "strokeNone": "None",
     "fillColor": "Fill color",
     "fillStyle": "Fill style",
     "opacity": "Opacity",
@@ -141,10 +160,19 @@
       "center": "Center",
       "right": "Right"
     },
-    "textColor": "Text color"
+    "textColor": "Text color",
+    "imageFrame": "Frame",
+    "imageSquare": "No frame"
+  },
+  "panels": {
+    "playing": "(playing)",
+    "music": "Music",
+    "timer": "Timer"
   },
   "canvas": {
     "newText": "New text",
+    "newSticky": "Note",
+    "stickyPlaceholder": "Double-click to write",
     "tagline": "Your drawings are saved locally in your browser's storage.",
     "themes": {
       "light": "Light",

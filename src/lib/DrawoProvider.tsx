@@ -23,6 +23,7 @@ import {
   initScene,
   type NewElementType,
   type Scene,
+  updateImageElementsFrame,
   updateRectangleElementsBorderRadius,
 } from "@core/scene";
 import { isLocaleCode, LOCALES, type LocaleCode } from "@shared/i18n";
@@ -46,6 +47,7 @@ import {
   LOCALE_STORAGE_KEY,
   SCENE_STORAGE_KEY,
   SETTINGS_STORAGE_KEY,
+  TIMER_STORAGE_KEY,
   TOPBAR_OPEN_PANEL_STORAGE_KEY,
 } from "@app/state/constants";
 import {
@@ -58,6 +60,7 @@ import {
 } from "@app/state/imageStorage";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { appReducer, createInitialAppState } from "@app/state/reducer";
+import { normalizeScene } from "@app/state/scenePersistence";
 import type { LibrarySvgAsset } from "@features/library/catalog";
 import {
   MAX_CAMERA_ZOOM,
@@ -76,21 +79,18 @@ const DRAWO_PROJECT_FORMAT = "drawo-project";
 const DRAWO_PROJECT_VERSION_V1 = 1;
 const DRAWO_PROJECT_VERSION_V2 = 2;
 const DRAWO_PROJECT_SERIALIZATION_V2 = "yaml-v2";
-const DRAWO_PROJECT_AI_PROMPT_LINE =
-  '# ai_prompt: "You are reading a Drawo project file. Parse the full document as structured data and do not truncate content. The data starts after YAML comments and optional document marker lines."';
 const DRAWO_PROJECT_V2_MARKER_LINE = "# drawo_format: yaml-v2";
 
 interface DrawoProjectCommonFields {
   format: typeof DRAWO_PROJECT_FORMAT;
   exportedAt: string;
-  safeScene: Scene;
+  safeScene?: Scene;
+  /** Legacy standalone exports used `scene` instead of `safeScene`. */
+  scene?: Scene;
   locale: LocaleCode;
-  /**
-   * Only "sidebar" | null are written on export. Older files may hold
-   * legacy "music" | "timer" values; they are accepted on import and
-   * ignored (mapped to null) since those panels no longer exist.
-   */
   openTopbarPanel: "music" | "timer" | "sidebar" | null;
+  timerState?: string | null;
+  musicBarState?: string | null;
 }
 
 interface DrawoProjectFileV1 extends DrawoProjectCommonFields {
@@ -115,12 +115,18 @@ const isDrawoProjectCommonFields = (
   return (
     candidate.format === DRAWO_PROJECT_FORMAT &&
     typeof candidate.exportedAt === "string" &&
-    Boolean(candidate.safeScene) &&
+    Boolean(candidate.safeScene ?? candidate.scene) &&
     (candidate.locale === "es_ES" || candidate.locale === "en_US") &&
     (candidate.openTopbarPanel === "music" ||
       candidate.openTopbarPanel === "timer" ||
       candidate.openTopbarPanel === "sidebar" ||
-      candidate.openTopbarPanel === null)
+      candidate.openTopbarPanel === null) &&
+    (typeof candidate.timerState === "undefined" ||
+      typeof candidate.timerState === "string" ||
+      candidate.timerState === null) &&
+    (typeof candidate.musicBarState === "undefined" ||
+      typeof candidate.musicBarState === "string" ||
+      candidate.musicBarState === null)
   );
 };
 
@@ -265,6 +271,7 @@ export function DrawoProvider({
   initialOpenTopbarPanel,
   disablePersistence,
   disableKeyboardShortcuts,
+  disableSidebarShortcut,
   emptyState,
   onExportProject: onExportProjectProp,
   onExportImage: onExportImageProp,
@@ -283,14 +290,16 @@ export function DrawoProvider({
   onRenameProject,
 }: DrawoProps & { children: React.ReactNode }) {
   const [openTopbarPanel, setOpenTopbarPanel] = useState<
-    "sidebar" | null
+    "music" | "timer" | "sidebar" | null
   >(() => {
     if (initialOpenTopbarPanel !== undefined) {
       return initialOpenTopbarPanel;
     }
     try {
       const stored = localStorage.getItem(TOPBAR_OPEN_PANEL_STORAGE_KEY);
-      return stored === "sidebar" ? stored : null;
+      return stored === "music" || stored === "timer" || stored === "sidebar"
+        ? stored
+        : null;
     } catch {
       return null;
     }
@@ -301,7 +310,7 @@ export function DrawoProvider({
   const [drawingTool, setDrawingTool] = useState<
     NewElementType | "laser" | null
   >(null);
-  const [locale, setLocale] = useState<LocaleCode>(() => {
+  const [storedLocale, setLocale] = useState<LocaleCode>(() => {
     if (initialLocale) return initialLocale;
     try {
       const stored = localStorage.getItem(LOCALE_STORAGE_KEY);
@@ -310,10 +319,12 @@ export function DrawoProvider({
       return "es_ES";
     }
   });
+  // A host-provided locale takes precedence over editor preferences and imports.
+  const locale = initialLocale ?? storedLocale;
   const [state, dispatch] = useReducer(
     appReducer,
     undefined,
-    createInitialAppState,
+    () => createInitialAppState(initialScene, disablePersistence),
   );
   const [systemPrefersDark, setSystemPrefersDark] = useState(() => {
     if (typeof window === "undefined") {
@@ -324,9 +335,9 @@ export function DrawoProvider({
   });
   const scene = state.present;
   const messages = LOCALES[locale];
-  
+
   const safeScene = scene && scene.settings ? scene : createSafeScene();
-  
+
   const canUndo = state.past.length > 0;
   const canRedo = state.future.length > 0;
   const resolvedTheme = resolveThemeForSettings(
@@ -680,6 +691,7 @@ export function DrawoProvider({
       setInteractionMode: setInteractionModeGuarded,
       setDrawingTool: setDrawingToolGuarded,
       setOpenTopbarPanel,
+      disableSidebarShortcut,
     });
   }
 
@@ -726,6 +738,7 @@ export function DrawoProvider({
     handleShapeStrokeStyleChange,
     handleDrawDefaultStrokeColorChange,
     handleDrawDefaultStrokeWidthChange,
+    handleLineStrokeStyleChange,
     handleLineStartCapChange,
     handleLineEndCapChange,
     handleLineEditStart,
@@ -737,6 +750,15 @@ export function DrawoProvider({
     setSceneWithoutHistory,
     commitInteractionHistory,
   });
+
+  const handleImageFrameChange = useCallback(
+    (ids: string[], frame: boolean) => {
+      setScene((currentScene) =>
+        updateImageElementsFrame(currentScene, ids, frame),
+      );
+    },
+    [setScene],
+  );
 
   const handleRectangleBorderRadiusChange = useCallback(
     (ids: string[], borderRadius: number) => {
@@ -791,9 +813,9 @@ export function DrawoProvider({
       safeScene: exportableScene,
       locale,
       openTopbarPanel,
+      timerState: localStorage.getItem(TIMER_STORAGE_KEY),
     };
     const serializedPayload = [
-      DRAWO_PROJECT_AI_PROMPT_LINE,
       DRAWO_PROJECT_V2_MARKER_LINE,
       "---",
       stringifyYaml(payload, { lineWidth: 0 }),
@@ -850,9 +872,11 @@ export function DrawoProvider({
 
       const rawText = await file.text();
       const { project: parsed } = parseDrawoProjectFile(rawText);
+      const sourceScene = parsed.safeScene ?? parsed.scene;
+      if (!sourceScene) throw new Error("invalid-project-file");
 
       const preparedElements = await Promise.all(
-        parsed.safeScene.elements.map(async (element) => {
+        sourceScene.elements.map(async (element) => {
           if (element.type !== "image") {
             return element;
           }
@@ -883,36 +907,37 @@ export function DrawoProvider({
         }),
       );
 
-      const importedScene: Scene = {
-        ...parsed.safeScene,
+      const importedScene = normalizeScene({
+        ...sourceScene,
         elements: preparedElements,
-      };
-      const safeSceneToPersist = toPersistableScene(importedScene);
+      });
 
-      try {
-        localStorage.setItem(SCENE_STORAGE_KEY, JSON.stringify(safeSceneToPersist));
-        localStorage.setItem(
-          SETTINGS_STORAGE_KEY,
-          JSON.stringify(importedScene.settings),
-        );
-        localStorage.setItem(LOCALE_STORAGE_KEY, parsed.locale);
-
-        if (parsed.openTopbarPanel === "sidebar") {
-          // Legacy "music"/"timer" values from old files are dropped here.
-          localStorage.setItem(
-            TOPBAR_OPEN_PANEL_STORAGE_KEY,
-            parsed.openTopbarPanel,
-          );
-        } else {
-          localStorage.removeItem(TOPBAR_OPEN_PANEL_STORAGE_KEY);
+      if (!disablePersistence) {
+        const safeSceneToPersist = toPersistableScene(importedScene);
+        try {
+          localStorage.setItem(SCENE_STORAGE_KEY, JSON.stringify(safeSceneToPersist));
+          localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(importedScene.settings));
+          localStorage.setItem(LOCALE_STORAGE_KEY, parsed.locale);
+          if (parsed.openTopbarPanel) {
+            localStorage.setItem(TOPBAR_OPEN_PANEL_STORAGE_KEY, parsed.openTopbarPanel);
+          } else {
+            localStorage.removeItem(TOPBAR_OPEN_PANEL_STORAGE_KEY);
+          }
+          if (parsed.timerState) {
+            localStorage.setItem(TIMER_STORAGE_KEY, parsed.timerState);
+          } else {
+            localStorage.removeItem(TIMER_STORAGE_KEY);
+          }
+        } catch {
+          throw new Error("storage-quota-exceeded");
         }
-      } catch {
-        throw new Error("storage-quota-exceeded");
       }
 
-      window.location.reload();
+      setLocale(parsed.locale);
+      setOpenTopbarPanel(parsed.openTopbarPanel);
+      setScene(() => importedScene);
     },
-    [onOpenProjectProp],
+    [disablePersistence, onOpenProjectProp, setScene],
   );
 
   const handlePasteAt = useCallback(
@@ -931,6 +956,20 @@ export function DrawoProvider({
     },
     [setScene],
   );
+
+  const handlePasteSelection = useCallback(() => {
+    const clipboardElements = clipboardRef.current;
+    if (!clipboardElements || clipboardElements.length === 0) {
+      return;
+    }
+
+    setScene((currentScene) =>
+      pasteElementsIntoScene(currentScene, clipboardElements, {
+        offsetX: 24,
+        offsetY: 24,
+      }),
+    );
+  }, [setScene]);
 
   const handleDuplicateSelection = useCallback(() => {
     setScene((currentScene) => duplicateSelectedElements(currentScene));
@@ -1034,6 +1073,7 @@ export function DrawoProvider({
     if (
       element.type === "rectangle" ||
       element.type === "circle" ||
+      element.type === "sticky" ||
       element.type === "image" ||
       element.type === "draw" ||
       element.type === "svg"
@@ -1334,14 +1374,17 @@ export function DrawoProvider({
       handleShapeStrokeStyleChange,
       handleDrawDefaultStrokeColorChange,
       handleDrawDefaultStrokeWidthChange,
+      handleLineStrokeStyleChange,
       handleLineStartCapChange,
       handleLineEndCapChange,
       handleLineEditStart,
       handleLineGeometryChange,
       handleRectangleBorderRadiusChange,
+      handleImageFrameChange,
       handleCopySelection,
       handleCutSelection,
       handlePasteAt,
+      handlePasteSelection,
       handleDuplicateSelection,
       handleDeleteSelection,
       handleReorderSelection,
@@ -1390,14 +1433,17 @@ export function DrawoProvider({
       handleShapeStrokeStyleChange,
       handleDrawDefaultStrokeColorChange,
       handleDrawDefaultStrokeWidthChange,
+      handleLineStrokeStyleChange,
       handleLineStartCapChange,
       handleLineEndCapChange,
       handleLineEditStart,
       handleLineGeometryChange,
       handleRectangleBorderRadiusChange,
+      handleImageFrameChange,
       handleCopySelection,
       handleCutSelection,
       handlePasteAt,
+      handlePasteSelection,
       handleDuplicateSelection,
       handleDeleteSelection,
       handleReorderSelection,
@@ -1499,6 +1545,9 @@ export function DrawoProvider({
       initialOpenTopbarPanel,
       disablePersistence,
       disableKeyboardShortcuts,
+      projectName,
+      onGoHome,
+      onRenameProject,
       setScene,
       setSceneWithoutHistory,
       commitInteractionHistory,
@@ -1516,6 +1565,7 @@ export function DrawoProvider({
       handleCopySelection,
       handleCutSelection,
       handlePasteAt,
+      handlePasteSelection,
       handleDuplicateSelection,
       handleDeleteSelection,
       handleReorderSelection,

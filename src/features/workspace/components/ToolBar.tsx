@@ -5,21 +5,21 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react";
-import type { NewElementType } from "@core/scene";
+import type { Camera, NewElementType } from "@core/scene";
+import type { ShapePreset } from "@core/scene/shapePresets";
 import type { LocaleMessages } from "@shared/i18n";
-import { MapArrowUp, Pen, Text } from "@solar-icons/react";
+import { MapArrowUp, Text } from "@solar-icons/react";
 import {
-  ArrowRightLinear,
   GalleryLinear,
   GrabHandLinear,
   LaserIcon,
-  SquareLinear,
 } from "@shared/ui/icons";
-import { Circle } from "lucide-react";
+import { ShapesTool } from "./ShapesTool";
+import { StickyToolButton } from "./StickyToolButton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@shared/ui/tooltip";
 import { MarkerIcon, PenIcon, QuillIcon } from "./Draw/icons";
 import { invertLightnessPreservingHue } from "@features/canvas/rendering/color";
-import Chrome from "@uiw/react-color-chrome";
+import { DrawoChrome } from "@shared/ui/DrawoChrome";
 import {
   DRAW_STROKE_OPTIONS,
   DRAW_STROKE_PREVIEWS,
@@ -35,6 +35,12 @@ import {
 import { ColorSwatchPicker } from "@shared/ui/ColorSwatchPicker";
 
 interface ToolBarProps {
+  camera: Camera;
+  shapePreset?: string;
+  shapePaint?: { fill: string; stroke: string; lineStroke: string };
+  locale?: string;
+  onShapePresetChange: (id: string) => void;
+  onCreateSticky: (x: number, y: number) => void;
   interactionMode: "select" | "pan";
   drawingTool: NewElementType | "laser" | null;
   isPresentationMode: boolean;
@@ -60,24 +66,16 @@ interface ToolBarProps {
     strokeWidth: number,
   ) => void;
   onSelectImageFiles: (files: File[]) => void;
+  onCreateShape: (preset: ShapePreset, x: number, y: number) => void;
 }
 
-const TOOL_ITEM_BASE_CLASS =
-  "flex h-10 w-10 cursor-[var(--drawo-cursor-pointer),auto] items-center justify-center rounded-xl border-none bg-transparent p-[10px] text-[13px] font-medium text-black shadow-none outline-none transition-[0.1s] hover:bg-[rgba(var(--text-rgb),0.1)] active:scale-[0.97] dark:text-[#e5e7eb] [&_svg]:size-5";
-
-const TOOL_ITEM_ACTIVE_CLASS =
-  "bg-(--accent) text-white dark:bg-(--accent-dark)";
-
-const toolItemClass = (active: boolean) =>
-  TOOL_ITEM_BASE_CLASS + (active ? " " + TOOL_ITEM_ACTIVE_CLASS : "");
-
-const TOOL_SEPARATOR_CLASS =
-  "mx-1 my-auto h-5 w-px border-l border-[rgb(var(--text-rgb))] opacity-30";
-
-const STROKE_PREVIEW_WRAP_CLASS =
-  "flex items-center justify-center [&_svg]:h-auto [&_svg]:w-[180px]";
-
 export const ToolBar = ({
+  camera,
+  shapePreset = "rectangle",
+  shapePaint = { fill: "#f5f5f5", stroke: "#cccccc", lineStroke: "#2f3b52" },
+  locale = "en_US",
+  onShapePresetChange,
+  onCreateSticky,
   interactionMode,
   drawingTool,
   isPresentationMode,
@@ -90,8 +88,10 @@ export const ToolBar = ({
   onDrawDefaultStrokeColorChange,
   onDrawDefaultStrokeWidthChange,
   onSelectImageFiles,
+  onCreateShape,
 }: ToolBarProps) => {
   const [isColorPickerOpen, setIsColorPickerOpen] = useState(false);
+  const [lastBrush, setLastBrush] = useState<"draw" | "marker" | "quill">("draw");
   const imageInputRef = useRef<HTMLInputElement>(null);
   const setInteractionModeSafely = (mode: "select" | "pan") => {
     if (isPresentationMode && mode !== "pan") {
@@ -113,6 +113,19 @@ export const ToolBar = ({
       : drawingTool === "quill"
         ? "quill"
         : "draw";
+
+  useEffect(() => {
+    if (drawingTool === "marker" || drawingTool === "quill" || drawingTool === "draw") {
+      setLastBrush(drawingTool);
+    }
+  }, [drawingTool]);
+
+  const brushColor =
+    lastBrush === "marker"
+      ? drawDefaults.markerStroke
+      : lastBrush === "quill"
+        ? drawDefaults.quillStroke
+        : drawDefaults.drawStroke;
 
   const [colorPickerColor, setColorPickerColor] = useState(
     drawingTool === "marker"
@@ -181,364 +194,379 @@ export const ToolBar = ({
   };
 
   const drawTools = ["draw", "marker", "quill"];
+  const spanish = locale.startsWith("es");
   return (
-    <div className="absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-px rounded-2xl border border-(--panel-border) bg-(--panel-bg) p-2 shadow-(--panel-shadow) backdrop-blur-3xl [.drawo-presentation-mode_&]:translate-y-[200%]">
-      <input
-        ref={imageInputRef}
-        type="file"
-        accept="image/*"
-        multiple
-        hidden
-        onChange={(event) => {
-          const files = Array.from(event.target.files ?? []).filter((file) =>
-            file.type.startsWith("image/"),
-          );
+    <div className="overflow-hidden! tool-bar-container ">
+      <div
+        className="tool-bar "
+        role="toolbar"
+        aria-label={spanish ? "Herramientas" : "Tools"}
+      >
+        <input
+          ref={imageInputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          hidden
+          onChange={(event) => {
+            const files = Array.from(event.target.files ?? []).filter((file) =>
+              file.type.startsWith("image/"),
+            );
 
-          if (files.length > 0) {
-            onSelectImageFiles(files);
-          }
+            if (files.length > 0) {
+              onSelectImageFiles(files);
+            }
 
-          event.currentTarget.value = "";
-        }}
-      />
-      {drawTools.includes(drawingTool) ? (
-        <div className="absolute bottom-full left-1/2 z-10 flex -translate-x-1/2 -translate-y-2 items-center gap-px rounded-2xl border border-(--panel-border) bg-(--panel-bg) p-1 shadow-(--panel-shadow) backdrop-blur-3xl">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                className={`${toolItemClass(drawingTool === "draw")} group overflow-hidden`}
-                onClick={() => {
-                  setInteractionModeSafely("select");
-                  setDrawingToolSafely("draw");
-                  setIsColorPickerOpen(false);
-                }}
-              >
-                <PenIcon
-                  color={uniColor(drawDefaults.drawStroke)}
-                  className="scale-[2] translate-y-[2px] transition-[0.1s] group-hover:translate-y-0"
-                />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>
-              <p>{messages.toolNames.pen}</p>
-            </TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                className={`${toolItemClass(drawingTool === "quill")} group overflow-hidden`}
-                onClick={() => {
-                  setInteractionModeSafely("select");
-                  setDrawingToolSafely("quill");
-                  setIsColorPickerOpen(false);
-                }}
-              >
-                <QuillIcon
-                  color={uniColor(drawDefaults.quillStroke)}
-                  className="scale-[2] translate-y-[2px] transition-[0.1s] group-hover:translate-y-0"
-                />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>
-              <p>{messages.toolNames.quill}</p>
-            </TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                className={`${toolItemClass(drawingTool === "marker")} group overflow-hidden`}
-                onClick={() => {
-                  setInteractionModeSafely("select");
-                  setDrawingToolSafely("marker");
-                  setIsColorPickerOpen(false);
-                }}
-              >
-                <MarkerIcon
-                  color={uniColor(drawDefaults.markerStroke)}
-                  className="scale-[2] translate-y-[2px] transition-[0.1s] group-hover:translate-y-0"
-                />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>
-              <p>{messages.toolNames.marker}</p>
-            </TooltipContent>
-          </Tooltip>
-          <div className={TOOL_SEPARATOR_CLASS} />
-          <ColorSwatchPicker
-            colors={strokeColors}
-            currentColor={currentColor}
-            uniColor={uniColor}
-            renderItem={({ color, swatch }) => (
-              <div
-                key={color}
-                className="float-left w-fit shrink-0 rounded-full bg-transparent p-[4px_1px]! transition-[0.1s] hover:scale-105"
-                onClick={() => {
-                  if (color === "multi") {
-                    setIsColorPickerOpen((current) => !current);
-                    return;
-                  }
-
-                  setIsColorPickerOpen(false);
-                  handleColorChange({
-                    hex: color,
-                  });
-                }}
-              >
-                {swatch}
-              </div>
-            )}
-          />
-
-          <Tooltip open={isColorPickerOpen}>
-            <TooltipTrigger asChild>
-              <span style={{ opacity: 0 }}>.</span>
-            </TooltipTrigger>
-            <TooltipContent
-              className="drawo-content-color inferior shadow-none ![transform:translateY(-20px)]"
-              side="bottom"
-              style={{ background: "transparent", padding: 0 }}
-              onPointerDown={(event) => event.stopPropagation()}
-            >
-              <Chrome color={colorPickerColor} onChange={handleColorChange} />
-            </TooltipContent>
-          </Tooltip>
-
-          <div className={TOOL_SEPARATOR_CLASS} />
-
-          <Select
-            value={String(
-              drawingTool === "marker"
-                ? drawDefaults.markerStrokeWidth
-                : drawingTool === "quill"
-                  ? drawDefaults.quillStrokeWidth
-                  : drawDefaults.drawStrokeWidth,
-            )}
-            onValueChange={(value) => {
-              const drawMode = getActiveDrawMode();
-              onDrawDefaultStrokeWidthChange(drawMode, Number(value));
-            }}
-          >
+            event.currentTarget.value = "";
+          }}
+        />
+        {drawTools.includes(drawingTool) ? (
+          <div className="top-toolbar">
             <Tooltip>
               <TooltipTrigger asChild>
-                <SelectTrigger
-                  noArrow
-                  className="flex h-10 w-[94.7px] cursor-[var(--drawo-cursor-pointer),auto] items-center justify-center gap-0 rounded-2xl border-none bg-transparent p-3 text-current shadow-none outline-none transition-[0.1s] hover:bg-[rgba(var(--text-rgb),0.1)]"
+                <button
+                  type="button"
+                  className={`drawtool-elem tool-item${drawingTool === "draw" ? " active" : ""}`}
+                  onClick={() => {
+                    setInteractionModeSafely("select");
+                    setDrawingToolSafely("draw");
+                    setIsColorPickerOpen(false);
+                  }}
                 >
-                  <span className={`${STROKE_PREVIEW_WRAP_CLASS} [&_svg]:[transform:scaleX(0.4)_translateX(-76%)]`}>
-                    {(() => {
-                      const currentWidth =
-                        drawingTool === "marker"
-                          ? drawDefaults.markerStrokeWidth
-                          : drawingTool === "quill"
-                            ? drawDefaults.quillStrokeWidth
-                            : drawDefaults.drawStrokeWidth;
-                      const index = Math.max(
-                        0,
-                        strokeOptions.findIndex(
-                          (option) => option === currentWidth,
-                        ),
-                      );
-                      return renderDrawStrokePreview(strokePreviews, index);
-                    })()}
-                  </span>
-                </SelectTrigger>
+                  <PenIcon
+                    color={uniColor(drawDefaults.drawStroke)}
+                    className="drawtool-icon"
+                  />
+                </button>
               </TooltipTrigger>
               <TooltipContent>
-                <p>{messages.selectionBar?.strokeWidth || "Stroke Width"}</p>
+                <p>{messages.toolNames.pen}</p>
               </TooltipContent>
             </Tooltip>
-            <SelectContent position="popper">
-              {strokeOptions.map((strokeWidth, index) => (
-                <SelectItem
-                  key={strokeWidth}
-                  check={false}
-                  value={String(strokeWidth)}
-                  className="flex p-[7px_8px]! [&_*]:w-full"
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  className={`drawtool-elem tool-item${drawingTool === "quill" ? " active" : ""}`}
+                  onClick={() => {
+                    setInteractionModeSafely("select");
+                    setDrawingToolSafely("quill");
+                    setIsColorPickerOpen(false);
+                  }}
                 >
-                  <span className={STROKE_PREVIEW_WRAP_CLASS}>
-                    {renderDrawStrokePreview(strokePreviews, index)}
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      ) : (
-        <></>
-      )}
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            className={toolItemClass(interactionMode === "select" && !drawingTool)}
-            onClick={() => {
-              setInteractionModeSafely("select");
-              setDrawingToolSafely(null);
-            }}
-          >
-            <MapArrowUp
-              style={{
-                transform: "translateY(-2px) translateX(-3px) rotate(-46deg)",
-              }}
-              strokeWidth={0.1}
+                  <QuillIcon
+                    color={uniColor(drawDefaults.quillStroke)}
+                    className="drawtool-icon "
+                  />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>{messages.toolNames.quill}</p>
+              </TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  className={`drawtool-elem tool-item${drawingTool === "marker" ? " active" : ""}`}
+                  onClick={() => {
+                    setInteractionModeSafely("select");
+                    setDrawingToolSafely("marker");
+                    setIsColorPickerOpen(false);
+                  }}
+                >
+                  <MarkerIcon
+                    color={uniColor(drawDefaults.markerStroke)}
+                    className="drawtool-icon"
+                  />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>{messages.toolNames.marker}</p>
+              </TooltipContent>
+            </Tooltip>
+            <div className="tool-separator" />
+            <ColorSwatchPicker
+              colors={strokeColors}
+              currentColor={currentColor}
+              uniColor={uniColor}
+              renderItem={({ color, swatch }) => (
+                <div
+                  key={color}
+                  className="drawo-colorselect-item"
+                  onClick={() => {
+                    if (color === "multi") {
+                      setIsColorPickerOpen((current) => !current);
+                      return;
+                    }
+
+                    setIsColorPickerOpen(false);
+                    handleColorChange({
+                      hex: color,
+                    });
+                  }}
+                >
+                  {swatch}
+                </div>
+              )}
             />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent>
-          <p>{messages.toolNames.selection}</p>
-        </TooltipContent>
-      </Tooltip>
 
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            className={toolItemClass(interactionMode === "pan")}
-            onClick={() => {
-              setInteractionModeSafely("pan");
-              setDrawingToolSafely(null);
-            }}
-          >
-            <GrabHandLinear />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent>
-          <p>{messages.toolNames.pan}</p>
-        </TooltipContent>
-      </Tooltip>
+            <Tooltip open={isColorPickerOpen}>
+              <TooltipTrigger asChild>
+                <span style={{ opacity: 0 }}>.</span>
+              </TooltipTrigger>
+              <TooltipContent
+                className="drawo-content-color inferior"
+                side="bottom"
+                style={{ background: "transparent", padding: 0 }}
+                onPointerDown={(event) => event.stopPropagation()}
+              >
+                <DrawoChrome color={colorPickerColor} onChange={handleColorChange} />
+              </TooltipContent>
+            </Tooltip>
 
-      <div className={TOOL_SEPARATOR_CLASS} />
+            <div className="tool-separator" />
 
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            className={toolItemClass(drawingTool === "text")}
-            onClick={() => {
-              setInteractionModeSafely("select");
-              setDrawingToolSafely("text");
-            }}
-          >
-            <Text strokeWidth={0.1} />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent>
-          <p>{messages.toolNames.text}</p>
-        </TooltipContent>
-      </Tooltip>
+            <Select
+              value={String(
+                drawingTool === "marker"
+                  ? drawDefaults.markerStrokeWidth
+                  : drawingTool === "quill"
+                    ? drawDefaults.quillStrokeWidth
+                    : drawDefaults.drawStrokeWidth,
+              )}
+              onValueChange={(value) => {
+                const drawMode = getActiveDrawMode();
+                onDrawDefaultStrokeWidthChange(drawMode, Number(value));
+              }}
+            >
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <SelectTrigger
+                    noArrow
+                    className="draw-stroke-trigger"
+                    style={{
+                      gap: "0px",
+                      width: "fit-content",
+                    }}
+                  >
+                    <span className="draw-stroke-option-line-wrap">
+                      {(() => {
+                        const currentWidth =
+                          drawingTool === "marker"
+                            ? drawDefaults.markerStrokeWidth
+                            : drawingTool === "quill"
+                              ? drawDefaults.quillStrokeWidth
+                              : drawDefaults.drawStrokeWidth;
+                        const index = Math.max(
+                          0,
+                          strokeOptions.findIndex(
+                            (option) => option === currentWidth,
+                          ),
+                        );
+                        return renderDrawStrokePreview(strokePreviews, index);
+                      })()}
+                    </span>
+                  </SelectTrigger>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p>{messages.selectionBar?.strokeWidth || "Stroke Width"}</p>
+                </TooltipContent>
+              </Tooltip>
+              <SelectContent position="popper">
+                {strokeOptions.map((strokeWidth, index) => (
+                  <SelectItem
+                    key={strokeWidth}
+                    check={false}
+                    value={String(strokeWidth)}
+                    className="draw-stroke-select-item"
+                  >
+                    <span className="draw-stroke-option-line-wrap">
+                      {renderDrawStrokePreview(strokePreviews, index)}
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        ) : (
+          <></>
+        )}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label={messages.toolNames.selection}
+              className={`tool-item${interactionMode === "select" && !drawingTool ? " active" : ""}`}
+              onClick={() => {
+                setInteractionModeSafely("select");
+                setDrawingToolSafely(null);
+              }}
+            >
+              <MapArrowUp
+                style={{
+                  transform: "translateY(-2px) translateX(-3px) rotate(-46deg)",
+                }}
+                strokeWidth={0.1}
+              />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>
+            <p>{messages.toolNames.selection}</p>
+          </TooltipContent>
+        </Tooltip>
 
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            className={toolItemClass(drawingTool === "rectangle")}
-            onClick={() => {
-              setInteractionModeSafely("select");
-              setDrawingToolSafely("rectangle");
-            }}
-          >
-            <SquareLinear />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent>
-          <p>{messages.toolNames.rectangle}</p>
-        </TooltipContent>
-      </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label={messages.toolNames.pan}
+              className={`tool-item${interactionMode === "pan" ? " active" : ""}`}
+              onClick={() => {
+                setInteractionModeSafely("pan");
+                setDrawingToolSafely(null);
+              }}
+            >
+              <GrabHandLinear />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>
+            <p>{messages.toolNames.pan}</p>
+          </TooltipContent>
+        </Tooltip>
 
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            className={toolItemClass(drawingTool === "circle")}
-            onClick={() => {
-              setInteractionModeSafely("select");
-              setDrawingToolSafely("circle");
-            }}
-          >
-            <Circle strokeWidth={1.5} />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent>
-          <p>{messages.toolNames.ellipse}</p>
-        </TooltipContent>
-      </Tooltip>
+        <div className="tool-separator" />
 
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            className={toolItemClass(drawingTool === "line")}
-            onClick={() => {
-              setInteractionModeSafely("select");
-              setDrawingToolSafely("line");
-            }}
-          >
-            <ArrowRightLinear style={{ scale: "1.2" }} />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent>
-          <p>{messages.toolNames.line}</p>
-        </TooltipContent>
-      </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label={messages.toolNames[lastBrush]}
+              aria-pressed={drawTools.includes(drawingTool)}
+              className={`tool-item drawtool-main${drawTools.includes(drawingTool) ? " active" : ""}`}
+              onClick={() => {
+                setInteractionModeSafely("select");
+                setDrawingToolSafely(lastBrush);
+              }}
+            >
+              {lastBrush === "marker" ? (
+                <MarkerIcon
+                  color={uniColor(brushColor)}
+                  className="drawtool-icon"
+                />
+              ) : lastBrush === "quill" ? (
+                <QuillIcon
+                  color={uniColor(brushColor)}
+                  className="drawtool-icon"
+                />
+              ) : (
+                <PenIcon
+                  color={uniColor(brushColor)}
+                  className="drawtool-icon"
+                />
+              )}
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>
+            <p>{messages.toolNames[lastBrush]}</p>
+          </TooltipContent>
+        </Tooltip>
+        <StickyToolButton
+          camera={camera}
+          disabled={isPresentationMode}
+          label={messages.toolNames.sticky}
+          hint={
+            spanish
+              ? "Clic para añadir · arrastra para colocar"
+              : "Click to add · drag to place"
+          }
+          onCreate={(x, y) => {
+            setInteractionModeSafely("select");
+            setDrawingToolSafely(null);
+            onCreateSticky(x, y);
+          }}
+        />
+        <ShapesTool
+          camera={camera}
+          selected={shapePreset}
+          paint={shapePaint}
+          spanish={spanish}
+          disabled={isPresentationMode}
+          active={
+            drawingTool === "rectangle" ||
+            drawingTool === "circle" ||
+            drawingTool === "line"
+          }
+          onOpen={() => setDrawingToolSafely(null)}
+          onSelect={(preset) => {
+            onShapePresetChange(preset.id);
+            setInteractionModeSafely("select");
+            setDrawingToolSafely(preset.type);
+          }}
+          onDrop={onCreateShape}
+        />
 
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            className={toolItemClass(drawTools.includes(drawingTool))}
-            onClick={() => {
-              setInteractionModeSafely("select");
-              setDrawingToolSafely("draw");
-            }}
-          >
-            <Pen strokeWidth={1.5} />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent>
-          <p>{messages.toolNames.draw}</p>
-        </TooltipContent>
-      </Tooltip>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            className={TOOL_ITEM_BASE_CLASS}
-            onClick={() => {
-              setInteractionModeSafely("select");
-              setDrawingToolSafely(null);
-              imageInputRef.current?.click();
-            }}
-          >
-            <GalleryLinear />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent>
-          <p>{messages.toolNames.image}</p>
-        </TooltipContent>
-      </Tooltip>
+        <div className="tool-separator" />
 
-      <div className={TOOL_SEPARATOR_CLASS} />
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label={messages.toolNames.text}
+              className={`tool-item${drawingTool === "text" ? " active" : ""}`}
+              onClick={() => {
+                setInteractionModeSafely("select");
+                setDrawingToolSafely("text");
+              }}
+            >
+              <Text strokeWidth={0.1} />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>
+            <p>{messages.toolNames.text}</p>
+          </TooltipContent>
+        </Tooltip>
 
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            className={toolItemClass(drawingTool === "laser")}
-            onClick={() => {
-              setInteractionModeSafely("select");
-              setDrawingToolSafely("laser");
-            }}
-          >
-            <LaserIcon strokeWidth={1.5} />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent>
-          <p>{messages.toolNames.laser}</p>
-        </TooltipContent>
-      </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label={messages.toolNames.image}
+              className="tool-item"
+              onClick={() => {
+                setInteractionModeSafely("select");
+                setDrawingToolSafely(null);
+                imageInputRef.current?.click();
+              }}
+            >
+              <GalleryLinear />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>
+            <p>{messages.toolNames.image}</p>
+          </TooltipContent>
+        </Tooltip>
+
+        <div className="tool-separator" />
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label={messages.toolNames.laser}
+              className={`tool-item${drawingTool === "laser" ? " active" : ""}`}
+              onClick={() => {
+                setInteractionModeSafely("select");
+                setDrawingToolSafely("laser");
+              }}
+            >
+              <LaserIcon strokeWidth={1.5} />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>
+            <p>{messages.toolNames.laser}</p>
+          </TooltipContent>
+        </Tooltip>
+      </div>
     </div>
   );
 };

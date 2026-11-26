@@ -257,6 +257,7 @@ export const getElementBounds = (element: SceneElement): Bounds => {
   if (
     element.type === "rectangle" ||
     element.type === "circle" ||
+    element.type === "sticky" ||
     element.type === "image" ||
     element.type === "svg"
   ) {

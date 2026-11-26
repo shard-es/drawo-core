@@ -1543,14 +1543,35 @@ export const syncSceneThemeDefaults = (
     return element;
   });
 
+  const colorInPalette = (color: string) =>
+    nextPreset.strokeColors.some(
+      (entry) => entry !== "multi" && entry.toLowerCase() === color.toLowerCase(),
+    );
+
+  const nextDrawDefaults = {
+    ...nextPreset.drawDefaults,
+    drawStroke: hasDefaultColor(
+      scene.settings.drawDefaults.drawStroke,
+      ["#2f3b52", "#ffffff", ...THEME_DEFAULT_COLOR_LOOKUP.drawStroke],
+    )
+      ? nextPreset.drawDefaults.drawStroke
+      : scene.settings.drawDefaults.drawStroke,
+    // A swatch the user already picked stays. Anything outside the palette is the old custom default.
+    markerStroke: colorInPalette(scene.settings.drawDefaults.markerStroke)
+      ? scene.settings.drawDefaults.markerStroke
+      : nextPreset.drawDefaults.markerStroke,
+    quillStroke: colorInPalette(scene.settings.drawDefaults.quillStroke)
+      ? scene.settings.drawDefaults.quillStroke
+      : nextPreset.drawDefaults.quillStroke,
+  };
   const hasDrawDefaultsChange =
     scene.settings.drawDefaults.canvas !== nextPreset.drawDefaults.canvas ||
     scene.settings.drawDefaults.drawStroke !==
-      nextPreset.drawDefaults.drawStroke ||
+      nextDrawDefaults.drawStroke ||
     scene.settings.drawDefaults.markerStroke !==
-      nextPreset.drawDefaults.markerStroke ||
+      nextDrawDefaults.markerStroke ||
     scene.settings.drawDefaults.quillStroke !==
-      nextPreset.drawDefaults.quillStroke ||
+      nextDrawDefaults.quillStroke ||
     scene.settings.drawDefaults.drawStrokeWidth !==
       nextPreset.drawDefaults.drawStrokeWidth ||
     scene.settings.drawDefaults.markerStrokeWidth !==
@@ -1576,7 +1597,7 @@ export const syncSceneThemeDefaults = (
     settings: {
       ...scene.settings,
       drawDefaults: hasDrawDefaultsChange
-        ? { ...nextPreset.drawDefaults }
+        ? nextDrawDefaults
         : scene.settings.drawDefaults,
       shapeDefaults: hasShapeDefaultsChange
         ? { ...nextPreset.shapeDefaults }

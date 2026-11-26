@@ -105,7 +105,7 @@ const createImageElementFromBlob = async (
       flipX: false,
       flipY: false,
       opacity: 100,
-      frame: false,
+      frame: true,
     };
   } catch {
     return null;
@@ -191,6 +191,7 @@ const getArrowKeyTranslation = (
 };
 
 interface UseAppKeyboardShortcutsProps {
+  disableSidebarShortcut?: boolean;
   scene: Scene;
   dispatch: Dispatch<AppAction>;
   clipboardRef: MutableRefObject<SceneElement[] | null>;
@@ -198,7 +199,7 @@ interface UseAppKeyboardShortcutsProps {
   setInteractionMode: Dispatch<SetStateAction<"select" | "pan">>;
   setDrawingTool: Dispatch<SetStateAction<NewElementType | "laser" | null>>;
   setOpenTopbarPanel: Dispatch<
-    SetStateAction<"sidebar" | null>
+    SetStateAction<"music" | "timer" | "sidebar" | null>
   >;
 }
 
@@ -211,6 +212,7 @@ const getSelectedIds = (scene: Scene): string[] => {
 };
 
 export const useWorkspaceKeyboardShortcuts = ({
+  disableSidebarShortcut = false,
   scene,
   dispatch,
   clipboardRef,
@@ -329,6 +331,7 @@ export const useWorkspaceKeyboardShortcuts = ({
       }
 
       if (
+        !disableSidebarShortcut &&
         hasShortcutModifier &&
         !event.altKey &&
         (event.code === "Backslash" ||
@@ -703,6 +706,7 @@ export const useWorkspaceKeyboardShortcuts = ({
     };
   }, [
     clipboardRef,
+    disableSidebarShortcut,
     dispatch,
     scene,
     setDrawingTool,

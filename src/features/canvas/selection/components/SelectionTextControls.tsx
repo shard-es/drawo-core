@@ -1,11 +1,12 @@
 import {
+  useEffect,
   useRef,
   useState,
   type Dispatch,
   type RefObject,
   type SetStateAction,
 } from "react";
-import Chrome from "@uiw/react-color-chrome";
+import { DrawoChrome } from "@shared/ui/DrawoChrome";
 import {
   ElegantTypography,
   HandwrittenTypography,
@@ -54,53 +55,89 @@ import type {
   RichTextDocument,
 } from "@features/canvas/types";
 import { NumberInput } from "@shared/ui/input";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@shared/ui/dropdown-menu";
+import { Check, ChevronDownWide, Font } from "@gravity-ui/icons";
+import { formatLocaleText } from "@shared/i18n";
+import {
+  ensureFontshareFamily,
+  FONTSHARE_FONTS,
+  fontsharePreviewWeight,
+  isFontshareFamily,
+} from "../../../../lib/fontshare";
 
-/* The selection toolbar renders inside `.selection-toolbar`, which used to give
- * every `select-trigger` descendant these dimensions. Reproduced per-trigger. */
-const SELECT_TRIGGER =
-  "inline-flex h-(--selectiontoolbar-height) items-center justify-between gap-0 " +
-  "rounded-none border-none bg-transparent px-2.5 text-sm font-medium " +
-  "text-[color:var(--popover-dark-text,#f3f4f6)] shadow-none outline-none " +
-  "transition-colors duration-150 hover:bg-[rgba(255,255,255,0.05)] " +
-  /* The trailing chevron svg (radix renders it via SelectPrimitive.Icon). */
-  "[&>svg:last-child]:size-[14px] [&>svg:last-child]:ml-2 " +
-  "[&>svg:last-child]:pointer-events-none " +
-  "[&>svg:last-child]:text-[color:var(--popover-dark-text,#b8b8b8)]";
+function loadVisibleFontshareItems(menu: Element) {
+  const bounds = menu.getBoundingClientRect();
+  if (bounds.height === 0) return;
 
-/* Swatch rows inside the colour `SelectContent` were laid out by
- * `.drawo-colorselect-content` (fit-to-content, children forced into a row). */
-const COLORSELECT_CONTENT = "w-fit! min-w-fit! [&_*]:flex-row!";
+  for (const item of menu.querySelectorAll<HTMLElement>("[data-fontshare]")) {
+    if (item.dataset.fontshareLoaded === "1") continue;
+    const rect = item.getBoundingClientRect();
+    const visible = rect.bottom > bounds.top - 24 && rect.top < bounds.bottom + 24;
+    if (!visible || rect.height === 0) continue;
+    item.dataset.fontshareLoaded = "1";
+    const name = item.dataset.fontshare;
+    if (name) void ensureFontshareFamily(name, "preview");
+  }
+}
 
-/* One colour swatch button. */
-const COLORSELECT_ITEM =
-  "float-left w-fit shrink-0 cursor-pointer rounded-full bg-transparent " +
-  "p-[4px_1px]! transition-all duration-[0.1s] hover:scale-105";
+function FontshareMenuLoader() {
+  const probeRef = useRef<HTMLSpanElement>(null);
 
-/* Vertical hairline between toolbar groups. */
-const SELECTIONBAR_SEPARATOR =
-  "my-auto ml-[5px] mr-1 h-5 w-px bg-[rgba(var(--darkborder-rgb,255,255,255),1)] opacity-20";
+  useEffect(() => {
+    const menu = probeRef.current?.closest(".drawo-fontshare-menu");
+    if (!menu) return;
 
-/* A font-size row in the dropdown: label left, number right. `.select-item`
- * already provides the padding, so only layout is overridden here. */
-const FONT_SIZE_ITEM = "flex items-center justify-between gap-0.5";
+    const loadVisible = () => loadVisibleFontshareItems(menu);
+    loadVisible();
+    menu.addEventListener("scroll", loadVisible, { passive: true });
+    const timers = [50, 200].map((delay) => window.setTimeout(loadVisible, delay));
+    return () => {
+      menu.removeEventListener("scroll", loadVisible);
+      for (const timer of timers) window.clearTimeout(timer);
+    };
+  }, []);
 
-/* An alignment option in the text-align dropdown (icon only, centred). The
- * `padding` beat `.select-item`'s padding via `!important`. */
-const TEXT_ALIGN_ITEM = "float-left w-fit p-2! pb-[5px]! transition-all duration-[0.1s]";
+  return <span ref={probeRef} hidden />;
+}
 
-/* Square toggle buttons inside the text controls (bold/italic/strikethrough). */
-const TOGGLE_SELECTIONBAR_BUTTON =
-  "flex h-(--selectiontoolbar-height) w-(--selectiontoolbar-height) items-center " +
-  "justify-center border-none p-0 text-[color:var(--popover-dark-text,white)] " +
-  "bg-transparent transition-colors duration-150 " +
-  "hover:bg-[rgba(var(--darkborder-rgb,255,255,255),0.05)] " +
-  "data-[active=true]:bg-[rgba(var(--accent-rgb),0.4)]";
-
-/* The custom colour picker is hosted in a tooltip, so it must drop the tooltip's
- * shadow and shift well below the toolbar. Both rules were `!important`
- * because they compete with `.drawo-tooltip-content` on the same element. */
-const CONTENT_COLOR_ULTRA_3 =
-  "[box-shadow:none]! [transform:translateY(92px)_translateX(18px)]!";
+function FontshareMenuItem({
+  name,
+  current,
+  onPick,
+}: {
+  name: string;
+  current: boolean;
+  onPick: (name: string) => void;
+}) {
+  return (
+    <DropdownMenuItem
+      className="drawo-fontshare-item"
+      data-current={current}
+      data-fontshare={name}
+      style={{
+        fontFamily: `"${name}", sans-serif`,
+        fontWeight: fontsharePreviewWeight(name),
+      }}
+      onSelect={() => onPick(name)}
+    >
+      {name}
+      {current ? (
+        <span className="drawo-font-option-check drawo-fontshare-check">
+          <Check />
+        </span>
+      ) : null}
+    </DropdownMenuItem>
+  );
+}
 
 interface SelectionTextControlsProps {
   scene: Scene;
@@ -167,6 +204,10 @@ export const SelectionTextControls = ({
     selectedTextElements,
     (element) => element.fontFamily,
   );
+  const selectedFontshareFamily =
+    selectedFontFamily && isFontshareFamily(selectedFontFamily)
+      ? selectedFontFamily
+      : undefined;
   const selectedFontSize = getSharedValue(
     selectedTextElements,
     (element) => element.fontSize,
@@ -289,6 +330,25 @@ export const SelectionTextControls = ({
     });
   };
 
+  const applyFontFamily = (value: string) => {
+    setActiveSelectId(null);
+    if (isFontshareFamily(value)) {
+      void ensureFontshareFamily(value, "full");
+    }
+    onTextFontFamilyChange(
+      selectedTextElements.map((element) => element.id),
+      value,
+    );
+    setEditingText((current) => {
+      if (!current) return current;
+      return {
+        ...current,
+        style: { ...current.style, fontFamily: value },
+      };
+    });
+    focusEditorIfEditing();
+  };
+
   const openCustomTextColorPicker = (initialColor: string) => {
     setForcedCustomTextColorPicker(true);
     setActiveSelectId("text-color");
@@ -359,7 +419,6 @@ export const SelectionTextControls = ({
           <Tooltip>
             <TooltipTrigger asChild>
               <SelectTrigger
-                className={SELECT_TRIGGER}
                 onPointerDown={(event) => {
                   if (textColorSelectValue !== "multi") {
                     return;
@@ -391,7 +450,7 @@ export const SelectionTextControls = ({
           </Tooltip>
           <SelectContent
             position="popper"
-            className={COLORSELECT_CONTENT}
+            className="drawo-colorselect-content"
           >
             <div>
               <ColorSwatchPicker
@@ -402,7 +461,7 @@ export const SelectionTextControls = ({
                   <SelectItem
                     key={color}
                     value={color}
-                    className={COLORSELECT_ITEM}
+                    className="drawo-colorselect-item"
                     check={false}
                     onPointerDown={
                       isMulti
@@ -440,7 +499,7 @@ export const SelectionTextControls = ({
                   <SelectItem
                     key={color}
                     value={color}
-                    className={COLORSELECT_ITEM}
+                    className="drawo-colorselect-item"
                     check={false}
                     onPointerDown={
                       isMulti
@@ -478,10 +537,10 @@ export const SelectionTextControls = ({
         }
       >
         <TooltipTrigger asChild>
-          <div className={SELECTIONBAR_SEPARATOR} />
+          <div className="selectionbar-separator" />
         </TooltipTrigger>
         <TooltipContent
-          className={CONTENT_COLOR_ULTRA_3}
+          className="drawo-content-color drawo-ultrainferior-colorcontent3"
           side="bottom"
           style={{ background: "transparent" }}
         >
@@ -489,7 +548,7 @@ export const SelectionTextControls = ({
             ref={customDrawColorPickerContentRef}
             onPointerDown={(event) => event.stopPropagation()}
           >
-            <Chrome
+            <DrawoChrome
               color={customDrawColorPickerColor}
               onChange={(color) => {
                 const next = color.hexa || color.hex;
@@ -504,64 +563,117 @@ export const SelectionTextControls = ({
           </div>
         </TooltipContent>
       </Tooltip>
-      <Select
+      <DropdownMenu
         open={activeSelectId === "text-font-family"}
         onOpenChange={(isOpen) => {
-          if (isOpen) {
-            setActiveSelectId("text-font-family");
-          } else if (activeSelectId === "text-font-family") {
-            setActiveSelectId(null);
-          }
-        }}
-        value={selectedFontFamily}
-        onValueChange={(value) => {
-          setActiveSelectId(null);
-          onTextFontFamilyChange(
-            selectedTextElements.map((element) => element.id),
-            value,
-          );
-          focusEditorIfEditing();
+          setActiveSelectId(isOpen ? "text-font-family" : null);
         }}
       >
         <Tooltip>
           <TooltipTrigger asChild>
-            <SelectTrigger className={SELECT_TRIGGER} style={{ gap: "0px" }}>
-              <span style={{ width: "0px", overflow: "hidden" }}>
-                <SelectValue
-                  placeholder={localeMessages.selectionBar.fontFamily}
-                />
-              </span>
-              {selectedFontFamily === "Shantell Sans" ? (
-                <HandwrittenTypography />
-              ) : selectedFontFamily === "Cascadia Code" ? (
-                <TechnicalTypography />
-              ) : selectedFontFamily === "Imbue" ? (
-                <ElegantTypography />
-              ) : (
-                <SimpleTypography />
-              )}
-            </SelectTrigger>
+            <DropdownMenuTrigger asChild>
+              <button type="button" className="select-trigger" style={{ gap: "0px" }}>
+                {selectedFontFamily === "Shantell Sans" ? (
+                  <HandwrittenTypography />
+                ) : selectedFontFamily === "Cascadia Code" ? (
+                  <TechnicalTypography />
+                ) : selectedFontFamily === "Imbue" ? (
+                  <ElegantTypography />
+                ) : (
+                  <SimpleTypography />
+                )}
+                <ChevronDownWide className="select-trigger-icon" />
+              </button>
+            </DropdownMenuTrigger>
           </TooltipTrigger>
           <TooltipContent>
             <p>{localeMessages.selectionBar.fontFamily}</p>
           </TooltipContent>
         </Tooltip>
-        <SelectContent position="popper">
-          <SelectItem check={false} value="Rubik">
-            {localeMessages.fontFamilies.simple}
-          </SelectItem>
-          <SelectItem check={false} value="Shantell Sans">
-            {localeMessages.fontFamilies.handwritten}
-          </SelectItem>
-          <SelectItem check={false} value="Imbue">
-            {localeMessages.fontFamilies.elegant}
-          </SelectItem>
-          <SelectItem check={false} value="Cascadia Code">
-            {localeMessages.fontFamilies.technical}
-          </SelectItem>
-        </SelectContent>
-      </Select>
-      <div className={SELECTIONBAR_SEPARATOR} />
+        <DropdownMenuContent className="drawo-font-menu" align="center">
+          <div className="drawo-font-menu-heading">
+            {localeMessages.selectionBar.fontFamily}
+          </div>
+          {[
+            { value: "Rubik", label: localeMessages.fontFamilies.simple },
+            {
+              value: "Shantell Sans",
+              label: localeMessages.fontFamilies.handwritten,
+            },
+            { value: "Imbue", label: localeMessages.fontFamilies.elegant },
+            {
+              value: "Cascadia Code",
+              label: localeMessages.fontFamilies.technical,
+            },
+          ].map((option) => {
+            const isCurrent = selectedFontFamily === option.value;
+
+            return (
+              <DropdownMenuItem
+                key={option.value}
+                className="drawo-font-option"
+                data-current={isCurrent}
+                onSelect={() => applyFontFamily(option.value)}
+              >
+                <span
+                  className="drawo-font-option-glyph"
+                  style={{ fontFamily: `"${option.value}", sans-serif` }}
+                >
+                  Aa
+                </span>
+                <span className="drawo-font-option-copy">
+                  <span className="drawo-font-option-label">
+                    {option.label}
+                  </span>
+                  <span className="drawo-font-option-meta">{option.value}</span>
+                </span>
+                <span className="drawo-font-option-check">
+                  {isCurrent ? <Check /> : null}
+                </span>
+              </DropdownMenuItem>
+            );
+          })}
+          <DropdownMenuSeparator className="drawo-font-menu-separator" />
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger className="drawo-font-subtrigger">
+              <span
+                className="drawo-font-option-glyph drawo-font-option-glyph--icon"
+                style={
+                  selectedFontshareFamily
+                    ? {
+                        fontFamily: `"${selectedFontshareFamily}", sans-serif`,
+                      }
+                    : undefined
+                }
+              >
+                {selectedFontshareFamily ? "Aa" : <Font />}
+              </span>
+              <span className="drawo-font-option-copy">
+                <span className="drawo-font-option-label">
+                  {selectedFontshareFamily ?? localeMessages.selectionBar.moreFonts}
+                </span>
+                <span className="drawo-font-option-meta">
+                  {formatLocaleText(localeMessages.selectionBar.fontCount, {
+                    count: FONTSHARE_FONTS.length,
+                  })}
+                </span>
+              </span>
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className="drawo-fontshare-menu">
+              <FontshareMenuLoader />
+              {FONTSHARE_FONTS.map((font) => (
+                <FontshareMenuItem
+                  key={font.slug}
+                  name={font.name}
+                  current={selectedFontFamily === font.name}
+                  onPick={applyFontFamily}
+                />
+              ))}
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <div className="selectionbar-separator" />
       <Select
         open={activeSelectId === "text-font-size"}
         onOpenChange={(isOpen) => {
@@ -589,7 +701,7 @@ export const SelectionTextControls = ({
       >
         <Tooltip>
           <TooltipTrigger asChild>
-            <SelectTrigger className={SELECT_TRIGGER} style={{ gap: "0px" }}>
+            <SelectTrigger style={{ gap: "0px" }}>
               <span style={{ width: "0px", overflow: "hidden" }}>
                 <SelectValue placeholder="" />
               </span>
@@ -601,31 +713,31 @@ export const SelectionTextControls = ({
           </TooltipContent>
         </Tooltip>
         <SelectContent position="popper">
-          <SelectItem check={false} className={FONT_SIZE_ITEM} value="16">
+          <SelectItem check={false} className="fontSize-item" value="16">
             {localeMessages.fontSizes.small}
             <span style={{ opacity: 0.5, marginLeft: "auto", display: "flex" }}>
               16
             </span>
           </SelectItem>
-          <SelectItem check={false} className={FONT_SIZE_ITEM} value="24">
+          <SelectItem check={false} className="fontSize-item" value="24">
             {localeMessages.fontSizes.medium}
             <span style={{ opacity: 0.5, marginLeft: "auto", display: "flex" }}>
               24
             </span>
           </SelectItem>
-          <SelectItem check={false} className={FONT_SIZE_ITEM} value="40">
+          <SelectItem check={false} className="fontSize-item" value="40">
             {localeMessages.fontSizes.large}
             <span style={{ opacity: 0.5, marginLeft: "auto", display: "flex" }}>
               40
             </span>
           </SelectItem>
-          <SelectItem check={false} className={FONT_SIZE_ITEM} value="64">
+          <SelectItem check={false} className="fontSize-item" value="64">
             {localeMessages.fontSizes.extraLarge}
             <span style={{ opacity: 0.5, marginLeft: "auto", display: "flex" }}>
               64
             </span>
           </SelectItem>
-          <SelectItem check={false} className={FONT_SIZE_ITEM} value="96">
+          <SelectItem check={false} className="fontSize-item" value="96">
             {localeMessages.fontSizes.huge}
             <span style={{ opacity: 0.5, marginLeft: "auto", display: "flex" }}>
               96
@@ -650,8 +762,8 @@ export const SelectionTextControls = ({
           />
         </SelectContent>
       </Select>
-      <div className={SELECTIONBAR_SEPARATOR} />
-      <div className="flex">
+      <div className="selectionbar-separator" />
+      <div style={{ display: "flex" }}>
         <Tooltip>
           <TooltipTrigger asChild>
             <button
@@ -672,8 +784,10 @@ export const SelectionTextControls = ({
                   isBoldControlActive ? "200" : "700",
                 );
               }}
-              className={TOGGLE_SELECTIONBAR_BUTTON}
-              data-active={isBoldControlActive ? "true" : undefined}
+              className={
+                "toggle-selectionbar-button" +
+                (isBoldControlActive ? " active" : "")
+              }
             >
               <Bold />
             </button>
@@ -702,8 +816,10 @@ export const SelectionTextControls = ({
                   isItalicControlActive ? "normal" : "italic",
                 );
               }}
-              className={TOGGLE_SELECTIONBAR_BUTTON}
-              data-active={isItalicControlActive ? "true" : undefined}
+              className={
+                "toggle-selectionbar-button" +
+                (isItalicControlActive ? " active" : "")
+              }
             >
               <Italic />
             </button>
@@ -729,8 +845,10 @@ export const SelectionTextControls = ({
 
                 toggleStrikethroughForSelectedElements();
               }}
-              className={TOGGLE_SELECTIONBAR_BUTTON}
-              data-active={isStrikethroughControlActive ? "true" : undefined}
+              className={
+                "toggle-selectionbar-button" +
+                (isStrikethroughControlActive ? " active" : "")
+              }
             >
               <Strikethrough />
             </button>
@@ -742,7 +860,7 @@ export const SelectionTextControls = ({
             </p>
           </TooltipContent>
         </Tooltip>
-        <div className={SELECTIONBAR_SEPARATOR} />
+        <div className="selectionbar-separator" />
         <Select
           open={activeSelectId === "text-align"}
           onOpenChange={(isOpen) => {
@@ -778,7 +896,8 @@ export const SelectionTextControls = ({
               const nextAnchorX =
                 editingElement &&
                 (editingElement.type === "rectangle" ||
-                  editingElement.type === "circle")
+                  editingElement.type === "circle" ||
+                  editingElement.type === "sticky")
                   ? getShapeTextAnchorX(editingElement, nextTextAlign)
                   : current.anchorX;
               const nextStartX = getAlignedStartX(
@@ -804,7 +923,7 @@ export const SelectionTextControls = ({
         >
           <Tooltip>
             <TooltipTrigger asChild>
-              <SelectTrigger className={SELECT_TRIGGER} style={{ gap: "0px" }}>
+              <SelectTrigger style={{ gap: "0px" }}>
                 <span style={{ width: "0px", overflow: "hidden" }}>
                   <SelectValue placeholder="" />
                 </span>
@@ -823,13 +942,13 @@ export const SelectionTextControls = ({
           </Tooltip>
           <SelectContent
             position="popper"
-            className={COLORSELECT_CONTENT}
+            className="drawo-colorselect-content"
           >
             <Tooltip>
               <TooltipTrigger asChild>
                 <SelectItem
                   check={false}
-                  className={TEXT_ALIGN_ITEM}
+                  className="drawo-textAlign-item"
                   value="left"
                 >
                   <TextAlignLeft />
@@ -843,7 +962,7 @@ export const SelectionTextControls = ({
               <TooltipTrigger asChild>
                 <SelectItem
                   check={false}
-                  className={TEXT_ALIGN_ITEM}
+                  className="drawo-textAlign-item"
                   value="center"
                 >
                   <TextAlignCenter />
@@ -857,7 +976,7 @@ export const SelectionTextControls = ({
               <TooltipTrigger asChild>
                 <SelectItem
                   check={false}
-                  className={TEXT_ALIGN_ITEM}
+                  className="drawo-textAlign-item"
                   value="end"
                 >
                   <TextAlignRight />

@@ -2,41 +2,7 @@
 
 import * as React from "react";
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui";
-import { CheckIcon } from "lucide-react";
 import { Check, ChevronRight } from "@gravity-ui/icons";
-
-const DROPDOWN_CONTENT_CLASS =
-  "z-50 w-[250px]! min-w-32 mt-1 rounded-xl border border-(--panel-border) bg-[var(--popover,#fff)] p-1 text-[var(--popover-foreground,#111)] shadow-[var(--panel-shadow)] backdrop-blur-[24px] font-[Inter,sans-serif] [transform-origin:var(--radix-dropdown-menu-content-transform-origin)] dark:bg-[var(--popover-dark,#1f1f1f)] dark:text-[var(--popover-foreground-dark,#eee)] animate-[drawo-menu-in_160ms_cubic-bezier(0.16,1,0.3,1)]";
-
-const DROPDOWN_SUBCONTENT_CLASS =
-  "z-50 min-w-56 rounded-xl border border-(--panel-border) bg-[var(--popover,#fff)] p-1 text-[var(--popover-foreground,#111)] shadow-[var(--panel-shadow)] backdrop-blur-[24px] font-[Inter,sans-serif] [transform-origin:var(--radix-dropdown-menu-content-transform-origin)] dark:bg-[var(--popover-dark,#1f1f1f)] dark:text-[var(--popover-foreground-dark,#eee)] animate-[drawo-menu-in_160ms_cubic-bezier(0.16,1,0.3,1)]";
-
-const DROPDOWN_ITEM_CLASS =
-  "relative flex cursor-pointer select-none items-center gap-1.5 rounded-xl px-4 py-2.5 pr-9 text-sm whitespace-nowrap outline-none focus:bg-[rgba(var(--text-rgb),0.1)] data-[highlighted]:bg-[rgba(var(--text-rgb),0.1)] [&_svg]:size-4 [&_svg]:min-w-4 [&_svg]:min-h-4 [&_svg_*]:stroke-[1.5]";
-
-const DROPDOWN_ITEM_VARIANT_CLASS =
-  "data-[variant=accent]:text-[rgb(var(--accent-rgb))]! data-[variant=accent]:[filter:brightness(0.5)] data-[variant=accent]:hover:bg-[rgba(var(--accent-rgb),0.179)]! data-[variant=destructive]:text-[rgb(255,4,4)]! data-[variant=destructive]:hover:bg-[rgba(255,0,0,0.179)]! dark:data-[variant=destructive]:text-[rgb(255,126,126)]! dark:data-[variant=destructive]:hover:bg-[rgba(255,126,126,0.1)]!";
-
-const DROPDOWN_ITEM_DISABLED_CLASS =
-  "data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50";
-
-/* Radix renders `data-disabled` (empty value) and `aria-disabled="true"` on the
-   sub trigger itself, so the state is matched by attribute presence there. */
-const DROPDOWN_SUBTRIGGER_DISABLED_CLASS =
-  "[&[data-disabled],&[aria-disabled=true]]:cursor-not-allowed [&[data-disabled],&[aria-disabled=true]]:opacity-50";
-
-const DROPDOWN_INDICATOR_CLASS =
-  "absolute right-3 top-1/2 [transform:translateY(-40%)] pointer-events-none";
-
-const DROPDOWN_LABEL_CLASS = "px-1.5 py-1 text-xs font-medium text-[#666]";
-
-const DROPDOWN_SEPARATOR_CLASS =
-  "my-1 h-px bg-[rgba(var(--text-rgb),0.1)]";
-
-const DROPDOWN_SHORTCUT_CLASS =
-  "ml-auto text-xs text-[#777] tracking-[0.05em]";
-
-const DROPDOWN_CHEVRON_CLASS = "absolute right-3 ml-auto opacity-50";
 
 function DropdownMenu(
   props: React.ComponentProps<typeof DropdownMenuPrimitive.Root>,
@@ -76,7 +42,7 @@ function DropdownMenuContent({
         sideOffset={sideOffset}
         align={align}
         className={
-          DROPDOWN_CONTENT_CLASS + (className ? " " + className : "")
+          "drawo-dropdown-content" + (className ? " " + className : "")
         }
         {...props}
       />
@@ -108,15 +74,8 @@ function DropdownMenuItem({
       data-slot="dropdown-menu-item"
       data-inset={inset}
       data-variant={variant}
-      disabled={disabled}
-      className={
-        DROPDOWN_ITEM_CLASS +
-        " " +
-        DROPDOWN_ITEM_VARIANT_CLASS +
-        " " +
-        DROPDOWN_ITEM_DISABLED_CLASS +
-        (className ? " " + className : "")
-      }
+      data-disabled={disabled}
+      className={"drawo-dropdown-item" + (className ? " " + className : "")}
       {...props}
     />
   );
@@ -136,12 +95,12 @@ function DropdownMenuCheckboxItem({
       data-slot="dropdown-menu-checkbox-item"
       data-inset={inset}
       className={
-        DROPDOWN_ITEM_CLASS + (className ? " " + className : "")
+        "drawo-dropdown-checkboxitem" + (className ? " " + className : "")
       }
       checked={checked}
       {...props}
     >
-      <span className={DROPDOWN_INDICATOR_CLASS}>
+      <span className="drawo-dropdown-indicator">
         <DropdownMenuPrimitive.ItemIndicator>
           <Check />
         </DropdownMenuPrimitive.ItemIndicator>
@@ -175,13 +134,13 @@ function DropdownMenuRadioItem({
       data-slot="dropdown-menu-radio-item"
       data-inset={inset}
       className={
-        DROPDOWN_ITEM_CLASS + (className ? " " + className : "")
+        "drawo-dropdown-radioitem" + (className ? " " + className : "")
       }
       {...props}
     >
-      <span className={DROPDOWN_INDICATOR_CLASS}>
+      <span className="drawo-dropdown-indicator">
         <DropdownMenuPrimitive.ItemIndicator>
-          <CheckIcon />
+          <Check />
         </DropdownMenuPrimitive.ItemIndicator>
       </span>
       {children}
@@ -200,7 +159,7 @@ function DropdownMenuLabel({
     <DropdownMenuPrimitive.Label
       data-slot="dropdown-menu-label"
       data-inset={inset}
-      className={DROPDOWN_LABEL_CLASS + (className ? " " + className : "")}
+      className={"drawo-dropdown-label" + (className ? " " + className : "")}
       {...props}
     />
   );
@@ -214,7 +173,7 @@ function DropdownMenuSeparator({
     <DropdownMenuPrimitive.Separator
       data-slot="dropdown-menu-separator"
       className={
-        DROPDOWN_SEPARATOR_CLASS + (className ? " " + className : "")
+        "drawo-dropdown-separator" + (className ? " " + className : "")
       }
       {...props}
     />
@@ -228,7 +187,7 @@ function DropdownMenuShortcut({
   return (
     <span
       data-slot="dropdown-menu-shortcut"
-      className={DROPDOWN_SHORTCUT_CLASS + (className ? " " + className : "")}
+      className={"drawo-dropdown-shortcut" + (className ? " " + className : "")}
       {...props}
     />
   );
@@ -253,35 +212,30 @@ function DropdownMenuSubTrigger({
       data-slot="dropdown-menu-sub-trigger"
       data-inset={inset}
       className={
-        DROPDOWN_ITEM_CLASS +
-        " " +
-        DROPDOWN_SUBTRIGGER_DISABLED_CLASS +
+        "drawo-dropdown-subtrigger" +
+        (props.disabled ? " disabled" : "") +
         (className ? " " + className : "")
       }
       {...props}
     >
       {children}
-      <ChevronRight className={DROPDOWN_CHEVRON_CLASS} />
+      <ChevronRight className="drawo-dropdown-chevron" />
     </DropdownMenuPrimitive.SubTrigger>
   );
 }
 
 function DropdownMenuSubContent({
   className,
-  sideOffset = 8,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.SubContent>) {
   return (
-    <DropdownMenuPrimitive.Portal>
-      <DropdownMenuPrimitive.SubContent
-        data-slot="dropdown-menu-sub-content"
-        sideOffset={sideOffset}
-        className={
-          DROPDOWN_SUBCONTENT_CLASS + (className ? " " + className : "")
-        }
-        {...props}
-      />
-    </DropdownMenuPrimitive.Portal>
+    <DropdownMenuPrimitive.SubContent
+      data-slot="dropdown-menu-sub-content"
+      className={
+        "drawo-dropdown-subcontent" + (className ? " " + className : "")
+      }
+      {...props}
+    />
   );
 }
 

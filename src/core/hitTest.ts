@@ -6,6 +6,7 @@ import {
   hitTestLine,
   hitTestImage,
   hitTestSvg,
+  hitTestSticky,
   type SceneElement,
 } from "./elements";
 
@@ -36,6 +37,10 @@ export const hitTestElement = (
 
   if (element.type === "svg") {
     return hitTestSvg(element, pointX, pointY);
+  }
+
+  if (element.type === "sticky") {
+    return hitTestSticky(element, pointX, pointY);
   }
 
   return hitTestText(element, pointX, pointY);

@@ -24,23 +24,25 @@ export const getSelectedTextElements = (
       selectedIds.includes(element.id) &&
       (element.type === "text" ||
         element.type === "rectangle" ||
-        element.type === "circle"),
+        element.type === "circle" ||
+        element.type === "sticky"),
   );
 };
 
 export const getSelectedShapeElements = (
   elements: SceneElement[],
   selectedIds: string[],
-): Extract<SceneElement, { type: "rectangle" | "circle" | "svg" }>[] => {
+): Extract<SceneElement, { type: "rectangle" | "circle" | "svg" | "sticky" }>[] => {
   return elements.filter(
     (element): element is Extract<
       SceneElement,
-      { type: "rectangle" | "circle" | "svg" }
+      { type: "rectangle" | "circle" | "svg" | "sticky" }
     > =>
       selectedIds.includes(element.id) &&
       (element.type === "rectangle" ||
         element.type === "circle" ||
-        element.type === "svg"),
+        element.type === "svg" ||
+        element.type === "sticky"),
   );
 };
 

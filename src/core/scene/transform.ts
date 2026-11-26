@@ -34,6 +34,7 @@ const getElementBounds = (element: SceneElement): Bounds => {
   if (
     element.type === "rectangle" ||
     element.type === "circle" ||
+    element.type === "sticky" ||
     element.type === "image" ||
     element.type === "svg"
   ) {
@@ -275,6 +276,7 @@ export const updateRectangleElementBounds = (
     if (
       element.type === "rectangle" ||
       element.type === "circle" ||
+      element.type === "sticky" ||
       element.type === "image" ||
       element.type === "svg"
     ) {
@@ -607,6 +609,93 @@ export const flipSelectedElements = (scene: Scene, axis: FlipAxis): Scene => {
       const dy = nextBoundsY - bounds.y;
 
       return translateElement(flipElementLocally(element, axis), dx, dy);
+    }),
+  };
+};
+
+export const getElementsWorldBounds = (
+  elements: SceneElement[],
+): Bounds | null => {
+  if (elements.length === 0) {
+    return null;
+  }
+
+  const bounds = elements.map((element) => getElementBounds(element));
+  const x = Math.min(...bounds.map((item) => item.x));
+  const y = Math.min(...bounds.map((item) => item.y));
+  const right = Math.max(...bounds.map((item) => item.x + item.width));
+  const bottom = Math.max(...bounds.map((item) => item.y + item.height));
+
+  return {
+    x,
+    y,
+    width: Math.max(1, right - x),
+    height: Math.max(1, bottom - y),
+  };
+};
+
+export const distributeSelectedElements = (
+  scene: Scene,
+  axis: "horizontal" | "vertical",
+): Scene => {
+  const selectedIds = getSelectedIds(scene);
+  if (selectedIds.length < 3) {
+    return scene;
+  }
+
+  const selectedIdSet = new Set(selectedIds);
+  const entries = scene.elements
+    .filter((element) => selectedIdSet.has(element.id))
+    .map((element) => ({
+      id: element.id,
+      bounds: getElementBounds(element),
+    }))
+    .sort((left, right) =>
+      axis === "horizontal"
+        ? left.bounds.x - right.bounds.x
+        : left.bounds.y - right.bounds.y,
+    );
+
+  if (entries.length < 3) {
+    return scene;
+  }
+
+  const first = entries[0];
+  const last = entries[entries.length - 1];
+  const spanStart = axis === "horizontal" ? first.bounds.x : first.bounds.y;
+  const spanEnd =
+    axis === "horizontal"
+      ? last.bounds.x + last.bounds.width
+      : last.bounds.y + last.bounds.height;
+  const totalSize = entries.reduce(
+    (sum, entry) =>
+      sum + (axis === "horizontal" ? entry.bounds.width : entry.bounds.height),
+    0,
+  );
+  const gap = (spanEnd - spanStart - totalSize) / (entries.length - 1);
+  const deltaById = new Map<string, number>();
+  let cursor = spanStart;
+
+  for (const entry of entries) {
+    const size = axis === "horizontal" ? entry.bounds.width : entry.bounds.height;
+    const current = axis === "horizontal" ? entry.bounds.x : entry.bounds.y;
+    deltaById.set(entry.id, cursor - current);
+    cursor += size + gap;
+  }
+
+  return {
+    ...scene,
+    elements: scene.elements.map((element) => {
+      const delta = deltaById.get(element.id);
+      if (delta == null || delta === 0) {
+        return element;
+      }
+
+      return translateElement(
+        element,
+        axis === "horizontal" ? delta : 0,
+        axis === "vertical" ? delta : 0,
+      );
     }),
   };
 };

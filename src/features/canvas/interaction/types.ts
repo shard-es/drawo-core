@@ -50,6 +50,13 @@ export interface ResizeState {
         height: number;
       }
     | {
+        type: "sticky";
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+      }
+    | {
         type: "image";
         x: number;
         y: number;

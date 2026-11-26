@@ -1,3 +1,24 @@
+# [2.1.0] - 2026-11-26
+
+## Added
+
+- Sticky notes with a saturated FigJam-inspired palette and folded-paper detail in the toolbar, canvas and image exports.
+- Shape presets, polygons, additional line caps and solid/dashed/dotted stroke styles.
+- Fontshare fonts, image frames and scene thumbnails through `generateScenePreviewDataUrl`.
+- Project name, home and rename callbacks for hosted applications.
+
+## Changed
+
+- Restored the older editor interaction model and its expanded menu, timer, music and library controls.
+- Refined the drawing and shape toolbar controls to match the FigJam visual language.
+
+## Fixed
+
+- Hydrate hosted projects through `initialScene` instead of reading the browser's unrelated local scene.
+- Import current and legacy `.drawo` projects without forcing a page reload or overwriting remote persistence.
+
+---
+
 # [2.0.0] - 2026-04-05
 
 ## 🚀 **Major Changes**

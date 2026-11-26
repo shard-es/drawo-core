@@ -22,6 +22,7 @@ export interface RichTextRun {
   bold?: boolean;
   italic?: boolean;
   strikethrough?: boolean;
+  underline?: boolean;
 }
 
 export interface RichTextLine {
@@ -33,6 +34,7 @@ interface StoredRichTextLeaf {
   bold?: unknown;
   italic?: unknown;
   strikethrough?: unknown;
+  underline?: unknown;
 }
 
 interface StoredRichTextBlock {
@@ -88,7 +90,8 @@ const parseStoredBlocksToLines = (
             ? false
             : undefined;
 
-      runs.push({ text, bold, italic, strikethrough });
+      const underline = typeof child.underline === "boolean" ? child.underline : undefined;
+      runs.push({ text, bold, italic, strikethrough, underline });
     }
 
     lines.push({

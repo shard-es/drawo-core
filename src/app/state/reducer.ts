@@ -1,5 +1,6 @@
 import { MAX_HISTORY_ENTRIES } from "./constants";
-import { loadInitialScene } from "./scenePersistence";
+import { loadInitialScene, normalizeScene } from "./scenePersistence";
+import { initScene, type Scene } from "@core/scene";
 import type { AppAction, AppState } from "./types";
 
 const withCameraFrom = (
@@ -16,9 +17,16 @@ const withCameraFrom = (
   };
 };
 
-export const createInitialAppState = (): AppState => ({
+export const createInitialAppState = (
+  initialScene?: Scene,
+  disablePersistence = false,
+): AppState => ({
   past: [],
-  present: loadInitialScene(),
+  present: initialScene
+    ? normalizeScene(initialScene)
+    : disablePersistence
+      ? initScene()
+      : loadInitialScene(),
   future: [],
 });
 

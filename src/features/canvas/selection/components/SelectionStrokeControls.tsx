@@ -1,5 +1,10 @@
-import { type Dispatch, type RefObject, type SetStateAction } from "react";
-import Chrome from "@uiw/react-color-chrome";
+import {
+  type CSSProperties,
+  type Dispatch,
+  type RefObject,
+  type SetStateAction,
+} from "react";
+import { DrawoChrome } from "@shared/ui/DrawoChrome";
 import {
   Select,
   SelectContent,
@@ -9,7 +14,8 @@ import {
 } from "@shared/ui/select";
 import { ColorSwatchPicker } from "@shared/ui/ColorSwatchPicker";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@shared/ui/tooltip";
-import type { LineCap } from "@core/elements";
+import { StrokeStyleSelect } from "@features/canvas/selection/components/StrokeStyleSelect";
+import type { LineCap, LineStrokeStyle } from "@core/elements";
 import type { NewElementType, Scene } from "@core/scene";
 import type { LocaleMessages } from "@shared/i18n";
 import {
@@ -29,49 +35,6 @@ import {
   getSharedValue,
 } from "@features/canvas/selection/selectionState";
 
-/* The selection toolbar renders inside `.selection-toolbar`, which used to give
- * every `select-trigger` descendant these dimensions. Reproduced per-trigger. */
-const SELECT_TRIGGER =
-  "inline-flex h-(--selectiontoolbar-height) items-center justify-between gap-0 " +
-  "rounded-none border-none bg-transparent px-2.5 text-sm font-medium " +
-  "text-[color:var(--popover-dark-text,#f3f4f6)] shadow-none outline-none " +
-  "transition-colors duration-150 hover:bg-[rgba(255,255,255,0.05)] " +
-  /* The trailing chevron svg (radix renders it via SelectPrimitive.Icon). */
-  "[&>svg:last-child]:size-[14px] [&>svg:last-child]:ml-2 " +
-  "[&>svg:last-child]:pointer-events-none " +
-  "[&>svg:last-child]:text-[color:var(--popover-dark-text,#b8b8b8)]";
-
-/* Stroke-width trigger: inherits SELECT_TRIGGER and is centred at a fixed width.
- * (`.tool-bar .draw-stroke-trigger` is scoped to `features/workspace`, so it does
- * not reach this toolbar — the pointer cursor from SELECT_TRIGGER applies.) */
-const DRAW_STROKE_TRIGGER =
-  `${SELECT_TRIGGER} w-[78px] justify-center px-3`;
-
-/* Swatch rows inside the colour `SelectContent` were laid out by
- * `.drawo-colorselect-content` (fit-to-content, children forced into a row). */
-const COLORSELECT_CONTENT = "w-fit! min-w-fit! [&_*]:flex-row!";
-
-/* One colour swatch button. */
-const COLORSELECT_ITEM =
-  "float-left w-fit shrink-0 cursor-pointer rounded-full bg-transparent " +
-  "p-[4px_1px]! transition-all duration-[0.1s] hover:scale-105";
-
-/* Vertical hairline between toolbar groups. */
-const SELECTIONBAR_SEPARATOR =
-  "my-auto ml-[5px] mr-1 h-5 w-px bg-[rgba(var(--darkborder-rgb,255,255,255),1)] opacity-20";
-
-/* One stroke-width option in the stroke `SelectContent`. */
-const DRAW_STROKE_SELECT_ITEM = "flex p-[7px_8px] [&_*]:w-full";
-
-/* The live stroke preview drawn inside a stroke-width trigger/option. */
-const DRAW_STROKE_OPTION_LINE_WRAP =
-  "flex items-center justify-center [&_svg]:h-auto [&_svg]:w-[180px]";
-
-/* The custom colour picker is hosted in a tooltip, so it must drop the tooltip's
- * shadow and shift down clear of the toolbar. Both rules were `!important`
- * because they compete with `.drawo-tooltip-content` on the same element. */
-const CONTENT_COLOR = "[box-shadow:none]! [transform:translateY(60px)]!";
-
 interface SelectionStrokeControlsProps {
   scene: Scene;
   strokeColors: readonly string[];
@@ -90,6 +53,7 @@ interface SelectionStrokeControlsProps {
     drawMode: "draw" | "marker" | "quill",
     strokeColor: string,
   ) => void;
+  onLineStrokeStyleChange: (ids: string[], strokeStyle: LineStrokeStyle) => void;
   onLineStartCapChange: (ids: string[], startCap: LineCap) => void;
   onLineEndCapChange: (ids: string[], endCap: LineCap) => void;
   uniColor: (color: string) => string;
@@ -140,6 +104,7 @@ export const SelectionStrokeControls = ({
   onDrawStrokeWidthChange,
   onDrawStrokeColorChange,
   onDrawDefaultStrokeColorChange,
+  onLineStrokeStyleChange,
   onLineStartCapChange,
   onLineEndCapChange,
   uniColor,
@@ -213,6 +178,9 @@ export const SelectionStrokeControls = ({
     getSharedValue(selectedLineElements, (element) => element.strokeWidth) ??
       DRAW_STROKE_OPTIONS[1],
   );
+  const selectedLineStrokeStyle =
+    getSharedValue(selectedLineElements, (element) => element.strokeStyle) ??
+    "solid";
 
   const openCustomDrawColorPicker = (initialColor: string) => {
     setCustomDrawColorPickerColor(parseColorForPicker(initialColor));
@@ -297,7 +265,7 @@ export const SelectionStrokeControls = ({
           </Tooltip>
           <SelectContent
             position="popper"
-            className={COLORSELECT_CONTENT}
+            className="drawo-colorselect-content"
           >
             <ColorSwatchPicker
               colors={strokeColors}
@@ -307,7 +275,7 @@ export const SelectionStrokeControls = ({
                 <SelectItem
                   key={color}
                   value={color}
-                  className={COLORSELECT_ITEM}
+                  className="drawo-colorselect-item"
                   check={false}
                   onPointerDown={
                     isMulti
@@ -337,10 +305,10 @@ export const SelectionStrokeControls = ({
 
       <Tooltip open={isCustomDrawColorPickerOpen}>
         <TooltipTrigger asChild>
-          <div className={SELECTIONBAR_SEPARATOR} />
+          <div className="selectionbar-separator" />
         </TooltipTrigger>
         <TooltipContent
-          className={CONTENT_COLOR}
+          className="drawo-content-color"
           side="bottom"
           style={{ background: "transparent" }}
         >
@@ -348,7 +316,7 @@ export const SelectionStrokeControls = ({
             ref={customDrawColorPickerContentRef}
             onPointerDown={(event) => event.stopPropagation()}
           >
-            <Chrome
+            <DrawoChrome
               color={customDrawColorPickerColor}
               onChange={(color) => {
                 const next = color.hexa || color.hex;
@@ -391,7 +359,7 @@ export const SelectionStrokeControls = ({
         <Tooltip>
           <TooltipTrigger asChild>
             <SelectTrigger
-              className={DRAW_STROKE_TRIGGER}
+              className="draw-stroke-trigger"
               style={{ gap: "0px", width: "fit-content" }}
             >
               <span style={{ width: "0px", overflow: "hidden" }}>
@@ -399,7 +367,7 @@ export const SelectionStrokeControls = ({
                   placeholder={localeMessages.selectionBar.strokeWidth}
                 />
               </span>
-              <span className={DRAW_STROKE_OPTION_LINE_WRAP}>
+              <span className="draw-stroke-option-line-wrap">
                 {renderDrawStrokePreview(
                   strokePreviews,
                   Math.max(
@@ -422,9 +390,9 @@ export const SelectionStrokeControls = ({
               key={strokeWidth}
               check={false}
               value={String(strokeWidth)}
-              className={DRAW_STROKE_SELECT_ITEM}
+              className="draw-stroke-select-item"
             >
-              <span className={DRAW_STROKE_OPTION_LINE_WRAP}>
+              <span className="draw-stroke-option-line-wrap">
                 {renderDrawStrokePreview(strokePreviews, index)}
               </span>
             </SelectItem>
@@ -503,7 +471,7 @@ export const SelectionStrokeControls = ({
           </Tooltip>
           <SelectContent
             position="popper"
-            className={COLORSELECT_CONTENT}
+            className="drawo-colorselect-content"
           >
             <ColorSwatchPicker
               colors={strokeColors}
@@ -513,7 +481,7 @@ export const SelectionStrokeControls = ({
                 <SelectItem
                   key={color}
                   value={color}
-                  className={COLORSELECT_ITEM}
+                  className="drawo-colorselect-item"
                   check={false}
                   onPointerDown={
                     isMulti
@@ -547,10 +515,10 @@ export const SelectionStrokeControls = ({
 
       <Tooltip open={isCustomDrawColorPickerOpen}>
         <TooltipTrigger asChild>
-          <div className={SELECTIONBAR_SEPARATOR} />
+          <div className="selectionbar-separator" />
         </TooltipTrigger>
         <TooltipContent
-          className={CONTENT_COLOR}
+          className="drawo-content-color"
           side="bottom"
           style={{ background: "transparent" }}
         >
@@ -558,7 +526,7 @@ export const SelectionStrokeControls = ({
             ref={customDrawColorPickerContentRef}
             onPointerDown={(event) => event.stopPropagation()}
           >
-            <Chrome
+            <DrawoChrome
               color={customDrawColorPickerColor}
               onChange={(color) => {
                 const next = color.hexa || color.hex;
@@ -623,15 +591,33 @@ export const SelectionStrokeControls = ({
               return (
                 <SelectItem
                   key={`${name}-${i}-start`}
-                  className="flex w-fit! items-center! justify-center! py-2!"
+                  className="arrowlinecap-selectitem"
                   check={false}
+                  style={
+                    {
+                      cssText: `
+align-items: center!important;
+justify-content: center!important;
+width: fit-content!important
+display: flex;
+padding: 8px 0px!important;
+                      `,
+                    } as CSSProperties
+                  }
                   value={name}
                 >
                   <svg
                     width={prev.width / 2}
                     viewBox={prev.viewBox}
                     fill="none"
-                    className="scale-[0.8] -scale-x-100"
+                    style={
+                      {
+                        cssText: `
+                          scale: 0.8;
+                          transform: scaleX(-1)!important;
+                        `,
+                      } as CSSProperties
+                    }
                     xmlns="http://www.w3.org/2000/svg"
                   >
                     <path
@@ -648,7 +634,7 @@ export const SelectionStrokeControls = ({
           </SelectContent>
         </Select>
 
-        <div className={SELECTIONBAR_SEPARATOR} />
+        <div className="selectionbar-separator" />
 
         <Select
           open={activeSelectId === "line-end-cap"}
@@ -684,15 +670,32 @@ export const SelectionStrokeControls = ({
               return (
                 <SelectItem
                   key={`${name}-${i}-end`}
-                  className="flex w-fit! items-center! justify-center! py-2!"
+                  className="arrowlinecap-selectitem"
                   check={false}
+                  style={
+                    {
+                      cssText: `
+align-items: center!important;
+justify-content: center!important;
+width: fit-content!important
+display: flex;
+padding: 8px 0px!important;
+                      `,
+                    } as CSSProperties
+                  }
                   value={name}
                 >
                   <svg
                     width={prev.width / 2}
                     viewBox={prev.viewBox}
                     fill="none"
-                    className="scale-[0.8]"
+                    style={
+                      {
+                        cssText: `
+                          scale: 0.8;
+                        `,
+                      } as CSSProperties
+                    }
                     xmlns="http://www.w3.org/2000/svg"
                   >
                     <path
@@ -712,68 +715,32 @@ export const SelectionStrokeControls = ({
     );
   };
 
-  const renderLineStrokeWidthSelector = () => (
-    <Select
-      open={activeSelectId === "line-stroke-width"}
+  const renderLineStrokeStyleSelector = () => (
+    <StrokeStyleSelect
+      strokeStyle={selectedLineStrokeStyle}
+      strokeWidth={selectedLineStrokeWidth}
+      label={localeMessages.selectionBar.strokeStyle}
+      open={activeSelectId === "line-stroke-style"}
       onOpenChange={(isOpen) => {
         if (isOpen) {
-          setActiveSelectId("line-stroke-width");
-        } else if (activeSelectId === "line-stroke-width") {
+          setActiveSelectId("line-stroke-style");
+        } else if (activeSelectId === "line-stroke-style") {
           setActiveSelectId(null);
         }
       }}
-      value={String(selectedLineStrokeWidth)}
-      onValueChange={(value) => {
-        setActiveSelectId(null);
+      onStrokeStyleChange={(strokeStyle) =>
+        onLineStrokeStyleChange(
+          selectedLineElements.map((element) => element.id),
+          strokeStyle,
+        )
+      }
+      onStrokeWidthChange={(strokeWidth) =>
         onDrawStrokeWidthChange(
           selectedLineElements.map((element) => element.id),
-          Number(value),
-        );
-      }}
-    >
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <SelectTrigger
-            className={DRAW_STROKE_TRIGGER}
-            style={{ gap: "0px", width: "fit-content" }}
-          >
-            <span style={{ width: "0px", overflow: "hidden" }}>
-              <SelectValue
-                placeholder={localeMessages.selectionBar.strokeWidth}
-              />
-            </span>
-            <span className={DRAW_STROKE_OPTION_LINE_WRAP}>
-              {renderDrawStrokePreview(
-                DRAW_STROKE_PREVIEWS,
-                Math.max(
-                  0,
-                  DRAW_STROKE_OPTIONS.findIndex(
-                    (option) => option === selectedLineStrokeWidth,
-                  ),
-                ),
-              )}
-            </span>
-          </SelectTrigger>
-        </TooltipTrigger>
-        <TooltipContent>
-          <p>{localeMessages.selectionBar.strokeWidth}</p>
-        </TooltipContent>
-      </Tooltip>
-      <SelectContent position="popper">
-        {DRAW_STROKE_OPTIONS.map((strokeWidth, index) => (
-          <SelectItem
-            key={strokeWidth}
-            check={false}
-            value={String(strokeWidth)}
-            className={DRAW_STROKE_SELECT_ITEM}
-          >
-            <span className={DRAW_STROKE_OPTION_LINE_WRAP}>
-              {renderDrawStrokePreview(DRAW_STROKE_PREVIEWS, index)}
-            </span>
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+          strokeWidth,
+        )
+      }
+    />
   );
 
   if (selectedIds.length > 1) {
@@ -792,8 +759,8 @@ export const SelectionStrokeControls = ({
     return (
       <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
         {renderLineStrokeColorSelector()}
-        {renderLineStrokeWidthSelector()}
-        <div className={SELECTIONBAR_SEPARATOR} />
+        {renderLineStrokeStyleSelector()}
+        <div className="selectionbar-separator" />
         {renderLineCapSelector()}
       </div>
     );

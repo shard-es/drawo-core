@@ -1,3 +1,4 @@
+import type { ShapeStrokeStyle } from "./strokeStyle";
 import { rotatePointAroundCenter } from "./mathUtils";
 
 export interface SvgElement {
@@ -17,7 +18,7 @@ export interface SvgElement {
   fill?: string | null;
   stroke?: string | null;
   strokeWidth: number;
-  strokeStyle: "solid" | "dashed" | "none";
+  strokeStyle: ShapeStrokeStyle;
 }
 
 export const hitTestSvg = (

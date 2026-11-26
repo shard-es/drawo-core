@@ -1,3 +1,5 @@
+import { LINE_CAPS } from "@core/elements";
+
 export const HANDLE_SIZE = 9;
 export const HANDLE_BORDER_RADIUS_PX = 2;
 export const TEXT_SELECTION_PADDING_PX = 6;
@@ -65,14 +67,7 @@ export interface DrawStrokePreview {
   strokeLinejoin?: CanvasLineJoin;
 }
 
-export const LINE_STROKELINECAPS = [
-  "none",
-  "line arrow",
-  "triangle arrow",
-  "inverted triangle",
-  "circular arrow",
-  "diamond arrow",
-] as const;
+export const LINE_STROKELINECAPS = LINE_CAPS;
 
 export const LINE_STROKELINECAPS_PREVIEWS: DrawStrokePreview[] = [
   {
@@ -99,6 +94,7 @@ export const LINE_STROKELINECAPS_PREVIEWS: DrawStrokePreview[] = [
     height: 42,
     viewBox: "0 0 104 42",
     path: "M4.49805 20.9999L72.3752 21M75.4157 35.6733L96.6982 22.7079C97.9775 21.9286 97.9775 20.0713 96.6982 19.2919L75.4157 6.32664C74.0829 5.51472 72.3752 6.47404 72.3752 8.03465V33.9652C72.3752 35.5259 74.0829 36.4852 75.4157 35.6733Z",
+    fill: "currentColor",
     stroke: "currentColor",
     strokeWidth: 3,
     strokeLinecap: "round",
@@ -109,6 +105,7 @@ export const LINE_STROKELINECAPS_PREVIEWS: DrawStrokePreview[] = [
     height: 42,
     viewBox: "0 0 104 42",
     path: "M4.46875 20.9999L72.3459 21M72.3459 21L96.4925 35.6783C97.8254 36.4885 99.5314 35.529 99.5314 33.9693V20.9999V8.03066C99.5314 6.4709 97.8253 5.51145 96.4925 6.32164L72.3459 21Z",
+    fill: "currentColor",
     stroke: "currentColor",
     strokeWidth: 3,
     strokeLinecap: "round",
@@ -119,6 +116,7 @@ export const LINE_STROKELINECAPS_PREVIEWS: DrawStrokePreview[] = [
     height: 42,
     viewBox: "0 0 104 42",
     path: "M4.46875 21H71.0452M71.0452 21C71.0452 29.2351 77.7211 35.911 85.9562 35.911C94.1913 35.911 100.867 29.2351 100.867 21C100.867 12.7649 94.1913 6.08899 85.9562 6.08899C77.7211 6.08899 71.0452 12.7649 71.0452 21Z",
+    fill: "currentColor",
     stroke: "currentColor",
     strokeWidth: 3,
     strokeLinecap: "round",
@@ -128,6 +126,55 @@ export const LINE_STROKELINECAPS_PREVIEWS: DrawStrokePreview[] = [
     height: 42,
     viewBox: "0 0 104 42",
     path: "M4.46875 21H68.9493M70.1209 23.8284L81.9189 35.6264C83.481 37.1885 86.0136 37.1885 87.5757 35.6264L99.3737 23.8284C100.936 22.2663 100.936 19.7337 99.3737 18.1716L87.5757 6.3736C86.0136 4.8115 83.481 4.8115 81.9189 6.3736L70.1209 18.1716C68.5588 19.7337 68.5588 22.2663 70.1209 23.8284Z",
+    fill: "currentColor",
+    stroke: "currentColor",
+    strokeWidth: 3,
+    strokeLinecap: "round",
+  },
+  {
+    width: 104,
+    height: 42,
+    viewBox: "0 0 104 42",
+    path: "M4.46875 21H73M73 8L97 21L73 34Z",
+    stroke: "currentColor",
+    strokeWidth: 3,
+    strokeLinecap: "round",
+    strokeLinejoin: "round",
+  },
+  {
+    width: 104,
+    height: 42,
+    viewBox: "0 0 104 42",
+    path: "M4.46875 21H73M73 21L85 9L97 21L85 33Z",
+    stroke: "currentColor",
+    strokeWidth: 3,
+    strokeLinecap: "round",
+    strokeLinejoin: "round",
+  },
+  {
+    width: 104,
+    height: 42,
+    viewBox: "0 0 104 42",
+    path: "M4.46875 21H75M75 21a11 11 0 1 0 22 0a11 11 0 1 0 -22 0",
+    stroke: "currentColor",
+    strokeWidth: 3,
+    strokeLinecap: "round",
+  },
+  {
+    width: 104,
+    height: 42,
+    viewBox: "0 0 104 42",
+    path: "M4.46875 21H83M83 21a7 7 0 1 0 14 0a7 7 0 1 0 -14 0",
+    fill: "currentColor",
+    stroke: "currentColor",
+    strokeWidth: 3,
+    strokeLinecap: "round",
+  },
+  {
+    width: 104,
+    height: 42,
+    viewBox: "0 0 104 42",
+    path: "M4.46875 21H95M95 8V34",
     stroke: "currentColor",
     strokeWidth: 3,
     strokeLinecap: "round",

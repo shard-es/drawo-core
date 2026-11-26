@@ -12,20 +12,18 @@ export interface LocaleMessages {
     snapToGrid: string;
     smartGuides: string;
     quillDrawOptimizations: string;
-    shapeRecognition: string;
     themes: string;
     theme: string;
     language: string;
-    quickActions: string;
     clearCanvas: string;
     saveProject: string;
     exportProject: string;
     openProject: string;
+    home: string;
+    renameProject: string;
     zenMode: string;
     presentationMode: string;
     colorProfile: string;
-    home: string;
-    renameProject: string;
 
     file: string;
     edit: string;
@@ -34,7 +32,6 @@ export interface LocaleMessages {
     text: string;
     organize: string;
     settings: string;
-    donate: string;
     organizeActions: {
       alignLeft: string;
       alignCenter: string;
@@ -42,6 +39,23 @@ export interface LocaleMessages {
       alignTop: string;
       alignMiddle: string;
       alignBottom: string;
+      distributeHorizontal: string;
+      distributeVertical: string;
+    };
+    commands: {
+      newCanvas: string;
+      undo: string;
+      redo: string;
+      deselect: string;
+      zoomIn: string;
+      zoomOut: string;
+      zoomReset: string;
+      fitContent: string;
+      fitSelection: string;
+      flipHorizontal: string;
+      flipVertical: string;
+      increaseFontSize: string;
+      decreaseFontSize: string;
     };
   };
   dialogs: {
@@ -64,14 +78,6 @@ export interface LocaleMessages {
       save: string;
       cancel: string;
     };
-    openProject: {
-      title: string;
-      description: string;
-      confirm: string;
-      cancel: string;
-      invalidExtension: string;
-      invalidFile: string;
-    };
     renameProject: {
       title: string;
       description: string;
@@ -79,6 +85,14 @@ export interface LocaleMessages {
       placeholder: string;
       confirm: string;
       cancel: string;
+    };
+    openProject: {
+      title: string;
+      description: string;
+      confirm: string;
+      cancel: string;
+      invalidExtension: string;
+      invalidFile: string;
     };
     exportImage: {
       title: string;
@@ -109,6 +123,7 @@ export interface LocaleMessages {
     line: string;
     draw: string;
     laser: string;
+    sticky: string;
     marker: string;
     quill: string;
     pen: string;
@@ -131,10 +146,14 @@ export interface LocaleMessages {
     strokeWidth: string;
     fontFamily: string;
     fontSize: string;
+    moreFonts: string;
+    fontCount: string;
     bold: string;
     italic: string;
     strikethrough: string;
     strokeColor: string;
+    strokeStyle: string;
+    strokeNone: string;
     fillColor: string;
     fillStyle: string;
     opacity: string;
@@ -147,9 +166,18 @@ export interface LocaleMessages {
       right: string;
     };
     textColor: string;
+    imageFrame: string;
+    imageSquare: string;
+  };
+  panels: {
+    playing: string;
+    music: string;
+    timer: string;
   };
   canvas: {
     newText: string;
+    newSticky: string;
+    stickyPlaceholder: string;
     tagline: string;
     themes: {
       light: string;

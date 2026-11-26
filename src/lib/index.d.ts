@@ -7,9 +7,10 @@ export interface DrawoProps {
   initialScene?: Scene;
   onSceneChange?: (scene: Scene) => void;
   tools?: Array<"select" | "pan" | "text" | "rectangle" | "circle" | "line" | "draw" | "image" | "laser">;
-  initialOpenTopbarPanel?: "sidebar" | null;
+  initialOpenTopbarPanel?: "music" | "timer" | "sidebar" | null;
   disablePersistence?: boolean;
   disableKeyboardShortcuts?: boolean;
+  disableSidebarShortcut?: boolean;
   className?: string;
   style?: React.CSSProperties;
   onExportProject?: () => void;
@@ -54,21 +55,23 @@ export interface DrawoTopBarProps {
   left?: ReactNode;
   /** Fully replace the right section content. When set, rightBefore/rightAfter are ignored. */
   right?: ReactNode;
-  /** Content inserted before the default right items (SidebarLauncher). */
+  /** Content inserted before the default right items (Timer, MusicBar, Sidebar). */
   rightBefore?: ReactNode;
-  /** Content inserted after the default right items (SidebarLauncher). */
+  /** Content inserted after the default right items (Timer, MusicBar, Sidebar). */
   rightAfter?: ReactNode;
   /** Show/hide the default MenuBar. Default: true */
   showMenuBar?: boolean;
+  /** Show/hide the default Timer in the right section. Default: true */
+  showTimer?: boolean;
+  /** Show/hide the default MusicBar in the right section. Default: true */
+  showMusicBar?: boolean;
   /** Show/hide the default Sidebar launcher in the right section. Default: true */
   showSidebarLauncher?: boolean;
   /** Extra props forwarded to the built-in MenuBar (only when showMenuBar=true) */
   menuBarProps?: Omit<
     MenuBarProps,
     | "scene"
-    | "locale"
     | "messages"
-    | "setLocale"
     | "setScene"
     | "setSceneWithoutHistory"
     | "onExportProject"
@@ -141,7 +144,7 @@ export interface Scene {
   settings: SceneSettings;
 }
 
-export type NewElementType = "rectangle" | "circle" | "text" | "image" | "quill" | "draw" | "marker" | "line";
+export type NewElementType = "rectangle" | "circle" | "text" | "image" | "quill" | "draw" | "marker" | "line" | "sticky";
 
 export interface LocaleMessages {
   [key: string]: unknown;
@@ -166,7 +169,7 @@ export interface DrawoContextValue {
   messages: LocaleMessages;
   interactionMode: "select" | "pan";
   drawingTool: NewElementType | "laser" | null;
-  openTopbarPanel: "sidebar" | null;
+  openTopbarPanel: "music" | "timer" | "sidebar" | null;
   canUndo: boolean;
   canRedo: boolean;
   props: DrawoProps;
@@ -176,7 +179,7 @@ export interface DrawoContextValue {
   dispatch: (action: { type: string;[key: string]: unknown }) => void;
   setInteractionMode: (mode: "select" | "pan") => void;
   setDrawingTool: (tool: NewElementType | "laser" | null) => void;
-  setOpenTopbarPanel: (panel: "sidebar" | null | ((prev: "sidebar" | null) => "sidebar" | null)) => void;
+  setOpenTopbarPanel: (panel: "music" | "timer" | "sidebar" | null | ((prev: "music" | "timer" | "sidebar" | null) => "music" | "timer" | "sidebar" | null)) => void;
   setLocale: (locale: "en_US" | "es_ES") => void;
   undo: () => void;
   redo: () => void;
@@ -219,10 +222,7 @@ export interface ScenePreviewOptions {
   transparentBackground?: boolean;
   systemPrefersDark?: boolean;
 }
-/**
- * Renders a whole scene with the same canvas engine the editor uses and
- * returns a PNG data URL (or `null` for empty scenes). Ignores selection.
- */
+/** Render the whole scene as a PNG data URL, or null for an empty scene. */
 export function generateScenePreviewDataUrl(
   options: ScenePreviewOptions,
 ): Promise<string | null>;
@@ -231,9 +231,7 @@ export type LibraryCategoryId = string;
 
 export interface MenuBarProps {
   scene: Scene;
-  locale: "en_US" | "es_ES";
   messages: LocaleMessages;
-  setLocale: (locale: "en_US" | "es_ES") => void;
   setScene: (updater: React.SetStateAction<Scene>) => void;
   setSceneWithoutHistory: (updater: React.SetStateAction<Scene>) => void;
   onExportProject: () => void;
@@ -250,18 +248,28 @@ export interface MenuBarProps {
   extraViewItems?: ReactNode;
   /** Extra items appended inside the Settings submenu. */
   extraSettingsItems?: ReactNode;
-  /** Custom top-level submenus inserted between Organize and the links section. */
+  /** Custom top-level submenus inserted before Settings. */
   extraMenuSections?: ReactNode;
-  /** Content rendered right before the links section (Github, Discord, Donate). */
+  /** Content rendered just before Settings. */
   beforeLinks?: ReactNode;
-  /** Content rendered after Settings (at the very end of the menu). */
-  afterSettings?: ReactNode;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  onCopySelection?: () => void;
+  onCutSelection?: () => void;
+  onPasteSelection?: () => void;
+  onZoomIn?: () => void;
+  onZoomOut?: () => void;
+  onZoomReset?: () => void;
   /** Current project name, shown in the rename dialog. */
   projectName?: string | null;
   /** Called when the user asks to go back to the home/studio screen. */
   onGoHome?: () => void;
   /** Called when the user confirms a new project name. */
   onRenameProject?: (name: string) => void | Promise<void>;
+  /** Content rendered after Settings (at the very end of the menu). */
+  afterSettings?: ReactNode;
 }
 
 export function useDrawo(): DrawoContextValue;
@@ -283,23 +291,28 @@ export function DrawoUndoBar(): JSX.Element;
 export function DrawoZoomBar(): JSX.Element;
 export function DrawoEmptyState(props: DrawoEmptyStateProps): JSX.Element;
 
-/** Default right-side content: SidebarLauncher. */
+/** Default right-side content: Timer + MusicBar + SidebarLauncher. */
 export function DefaultTopBarRight(): JSX.Element;
 /** Default MenuBar wired to Drawo context. Accepts MenuBar slot props. */
 export function DefaultMenuBar(props?: Omit<
   MenuBarProps,
   | "scene"
-  | "locale"
   | "messages"
-  | "setLocale"
   | "setScene"
   | "setSceneWithoutHistory"
   | "onExportProject"
   | "onExportImage"
   | "onOpenProject"
 >): JSX.Element;
+/** Default Timer wired to Drawo context. */
+export function DefaultTimer(): JSX.Element;
+/** Default MusicBar wired to Drawo context. */
+export function DefaultMusicBar(): JSX.Element;
 /** Default Sidebar launcher button wired to Drawo context. */
 export function DefaultSidebarLauncher(): JSX.Element;
+
+export function Timer(props: { isOpen: boolean; onOpenChange: (next: boolean) => void; messages: LocaleMessages }): JSX.Element;
+export function MusicBar(props: { isOpen: boolean; onOpenChange: (next: boolean) => void; messages: LocaleMessages }): JSX.Element;
 
 export function MenuBar(props: MenuBarProps): JSX.Element;
 export function ToolBar(props: Record<string, unknown>): JSX.Element;
@@ -308,7 +321,6 @@ export function ZoomBar(props: { zoomPercent: number; canZoomOut: boolean; canZo
 export function CanvasView(props: Record<string, unknown>): JSX.Element;
 export function CanvasContextMenu(props: Record<string, unknown>): JSX.Element;
 export function CanvasEmptyState(props: Record<string, unknown>): JSX.Element;
-/** The library's own watermark logotype used as the default empty-state content. */
 export function DefaultCanvasEmptyState(props: Record<string, unknown>): JSX.Element;
 export function SelectionToolbar(props: Record<string, unknown>): JSX.Element;
 export function SelectionTextControls(props: Record<string, unknown>): JSX.Element;

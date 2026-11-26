@@ -36,9 +36,10 @@ export interface DrawoProps {
     | "image"
     | "laser"
   >;
-  initialOpenTopbarPanel?: "sidebar" | null;
+  initialOpenTopbarPanel?: "music" | "timer" | "sidebar" | null;
   disablePersistence?: boolean;
   disableKeyboardShortcuts?: boolean;
+  disableSidebarShortcut?: boolean;
   className?: string;
   style?: React.CSSProperties;
   emptyState?: DrawoEmptyStateConfig;
@@ -78,7 +79,7 @@ export interface DrawoContextValue {
   messages: LocaleMessages;
   interactionMode: "select" | "pan";
   drawingTool: NewElementType | "laser" | null;
-  openTopbarPanel: "sidebar" | null;
+  openTopbarPanel: "music" | "timer" | "sidebar" | null;
   canUndo: boolean;
   canRedo: boolean;
   emptyStateConfig: DrawoEmptyStateConfig;
@@ -91,9 +92,13 @@ export interface DrawoContextValue {
   setDrawingTool: (tool: NewElementType | "laser" | null) => void;
   setOpenTopbarPanel: (
     panel:
+      | "music"
+      | "timer"
       | "sidebar"
       | null
-      | ((prev: "sidebar" | null) => "sidebar" | null),
+      | ((
+          prev: "music" | "timer" | "sidebar" | null,
+        ) => "music" | "timer" | "sidebar" | null),
   ) => void;
   setLocale: (locale: LocaleCode) => void;
   undo: () => void;

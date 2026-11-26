@@ -16,7 +16,6 @@ import { DrawoToolBar } from "./components/DrawoToolBar";
 import { DrawoUndoBar } from "./components/DrawoUndoBar";
 import { DrawoZoomBar } from "./components/DrawoZoomBar";
 import { DrawoEmptyState } from "./components/DrawoEmptyState";
-import { SearchLibrarySidebar } from "@features/sidebar/components/SearchLibrarySidebar";
 import "@app/theme/base-tokens.css";
 import "@app/theme/themes/drawo-light.css";
 import "@app/theme/themes/drawo-dark.css";
@@ -82,6 +81,11 @@ function ensureDrawoFonts() {
     stylesheet.rel = "stylesheet";
     stylesheet.href = DRAWO_GOOGLE_FONTS_URL;
     stylesheet.setAttribute("data-drawo-fonts", "stylesheet");
+    stylesheet.addEventListener("load", () => {
+      for (const family of ["Rubik", "Shantell Sans", "Imbue", "Cascadia Code"]) {
+        void document.fonts.load(`16px "${family}"`).catch(() => {});
+      }
+    });
     document.head.appendChild(stylesheet);
   }
 }
@@ -96,13 +100,7 @@ function DrawoLayout({
   style?: React.CSSProperties;
 }) {
   const ctx = useDrawo();
-  const {
-    openTopbarPanel,
-    scene,
-    setOpenTopbarPanel,
-    onFocusElement,
-    onInsertLibrarySvg,
-  } = ctx;
+  const { openTopbarPanel } = ctx;
   const isSidebarOpen = openTopbarPanel === "sidebar";
 
   const slots: Partial<Record<DrawoLayoutSlot, ReactNode>> = {};
@@ -159,10 +157,12 @@ function DrawoLayout({
     : canvasNode;
 
   return (
-    <div className={`app-root relative h-svh w-svw overflow-hidden bg-(--app-bg) text-(--app-fg) [&_*]:select-none! ${className ?? ""}`} style={style}>
+    <div className={`app-root ${className ?? ""}`} style={style}>
       <TooltipProvider>
-        <div className="flex h-full w-full min-w-0">
-          <div className="relative h-full min-w-0 flex-1 overflow-hidden">
+        <div
+          className={`app-shell ${isSidebarOpen ? "app-shell--sidebar-open" : ""}`}
+        >
+          <div className="app-workspace">
             {slots.topBar ?? <DrawoTopBar />}
             {resolvedCanvasNode}
             {slots.toolBar ?? <DrawoToolBar />}
@@ -171,15 +171,6 @@ function DrawoLayout({
             {slots.zoomBar ?? <DrawoZoomBar />}
             {extraChildren}
           </div>
-          <SearchLibrarySidebar
-            scene={scene}
-            isOpen={isSidebarOpen}
-            onOpenChange={(nextIsOpen) =>
-              setOpenTopbarPanel(nextIsOpen ? "sidebar" : null)
-            }
-            onFocusElement={onFocusElement}
-            onInsertLibraryAsset={onInsertLibrarySvg}
-          />
         </div>
       </TooltipProvider>
     </div>

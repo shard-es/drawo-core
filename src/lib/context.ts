@@ -16,7 +16,7 @@ export interface DrawoContextValue {
   messages: LocaleMessages;
   interactionMode: "select" | "pan";
   drawingTool: NewElementType | "laser" | null;
-  openTopbarPanel: "sidebar" | null;
+  openTopbarPanel: "music" | "timer" | "sidebar" | null;
   canUndo: boolean;
   canRedo: boolean;
   emptyStateConfig: DrawoEmptyStateConfig;
@@ -28,7 +28,7 @@ export interface DrawoContextValue {
   setInteractionMode: (mode: "select" | "pan") => void;
   setDrawingTool: (tool: NewElementType | "laser" | null) => void;
   setOpenTopbarPanel: (
-    panel: "sidebar" | null | ((prev: "sidebar" | null) => "sidebar" | null)
+    panel: "music" | "timer" | "sidebar" | null | ((prev: "music" | "timer" | "sidebar" | null) => "music" | "timer" | "sidebar" | null)
   ) => void;
   setLocale: (locale: LocaleCode) => void;
   undo: () => void;

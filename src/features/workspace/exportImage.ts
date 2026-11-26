@@ -1,3 +1,4 @@
+import { tracePolygon } from "@core/elements/polygon";
 import type {
   CircleElement,
   DrawElement,
@@ -7,6 +8,7 @@ import type {
   TextElement,
 } from "@core/elements";
 import {
+  getStrokeDashPattern,
   getTextLineHeight,
   getTextRunFont,
   measureTextLineWidth,
@@ -26,6 +28,8 @@ import {
   getVisibleStrokeWidth,
 } from "@features/canvas/rendering/drawing";
 import { renderLineElement } from "@features/canvas/rendering/lineRendering";
+import { paintImageElement } from "@features/canvas/rendering/imageFrame";
+import { ensureSceneFontshareFonts } from "../../lib/fontshare";
 
 export type ExportImageFormat = "png" | "jpg" | "svg" | "pdf";
 
@@ -162,18 +166,17 @@ const drawRichText = (
       const runWidth = ctx.measureText(run.text).width;
       ctx.fillText(run.text, cursorX, baselineY);
 
-      if (run.strikethrough) {
+      if (run.strikethrough || run.underline) {
         const prevStrokeStyle = ctx.strokeStyle;
         const prevLineWidth = ctx.lineWidth;
 
         ctx.strokeStyle = ctx.fillStyle;
         ctx.lineWidth = Math.max(style.fontSize * 0.04, 0.75);
 
-        const strikeY = baselineY - style.fontSize * 0.3;
-        ctx.beginPath();
-        ctx.moveTo(cursorX, strikeY);
-        ctx.lineTo(cursorX + runWidth, strikeY);
-        ctx.stroke();
+        for (const yOffset of [...(run.strikethrough ? [-0.3] : []), ...(run.underline ? [0.12] : [])]) {
+          const decorationY = baselineY + style.fontSize * yOffset;
+          ctx.beginPath(); ctx.moveTo(cursorX, decorationY); ctx.lineTo(cursorX + runWidth, decorationY); ctx.stroke();
+        }
 
         ctx.strokeStyle = prevStrokeStyle;
         ctx.lineWidth = prevLineWidth;
@@ -213,18 +216,17 @@ const drawRichTextCentered = (
       const runWidth = ctx.measureText(run.text).width;
       ctx.fillText(run.text, cursorX, baselineY);
 
-      if (run.strikethrough) {
+      if (run.strikethrough || run.underline) {
         const prevStrokeStyle = ctx.strokeStyle;
         const prevLineWidth = ctx.lineWidth;
 
         ctx.strokeStyle = ctx.fillStyle;
         ctx.lineWidth = Math.max(style.fontSize * 0.04, 0.75);
 
-        const strikeY = baselineY - style.fontSize * 0.3;
-        ctx.beginPath();
-        ctx.moveTo(cursorX, strikeY);
-        ctx.lineTo(cursorX + runWidth, strikeY);
-        ctx.stroke();
+        for (const yOffset of [...(run.strikethrough ? [-0.3] : []), ...(run.underline ? [0.12] : [])]) {
+          const decorationY = baselineY + style.fontSize * yOffset;
+          ctx.beginPath(); ctx.moveTo(cursorX, decorationY); ctx.lineTo(cursorX + runWidth, decorationY); ctx.stroke();
+        }
 
         ctx.strokeStyle = prevStrokeStyle;
         ctx.lineWidth = prevLineWidth;
@@ -304,6 +306,7 @@ const getElementBounds = (
   if (
     element.type === "rectangle" ||
     element.type === "circle" ||
+    element.type === "sticky" ||
     element.type === "image" ||
     element.type === "svg"
   ) {
@@ -350,6 +353,7 @@ const drawShapePath = (
   element: RectangleElement | CircleElement,
   rectangleRadius: number,
 ) => {
+  if (element.type === "rectangle" && tracePolygon(ctx, element)) return;
   if (element.type === "circle") {
     ctx.beginPath();
     ctx.ellipse(
@@ -437,12 +441,7 @@ const strokeShapeOutline = (
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   ctx.lineWidth = Math.max(1, element.strokeWidth);
-
-  if (element.strokeStyle === "dashed") {
-    ctx.setLineDash([8, 4]);
-  } else {
-    ctx.setLineDash([]);
-  }
+  ctx.setLineDash(getStrokeDashPattern(element.strokeStyle, element.strokeWidth));
 
   drawShapePath(ctx, element, rectangleRadius);
   ctx.stroke();
@@ -453,11 +452,7 @@ const buildImageCache = async (
   elements: SceneElement[],
 ): Promise<Map<string, HTMLImageElement>> => {
   const srcList = elements
-    .filter(
-      (element): element is SceneElement & { type: "image" } =>
-        element.type === "image",
-    )
-    .map((element) => element.src)
+    .flatMap(element => element.type === "image" ? [element.src] : element.type === "svg" ? [`data:image/svg+xml;charset=utf-8,${encodeURIComponent(element.svg)}`] : [])
     .filter((src) => typeof src === "string" && src.length > 0);
 
   const uniqueSrc = Array.from(new Set(srcList));
@@ -469,11 +464,14 @@ const buildImageCache = async (
         new Promise<void>((resolve) => {
           const image = new window.Image();
           image.decoding = "async";
+          if (src.startsWith("https://url.shard.es/")) image.crossOrigin = "anonymous";
+          const timeout = window.setTimeout(() => resolve(), 10000);
           image.onload = () => {
+            clearTimeout(timeout);
             cache.set(src, image);
             resolve();
           };
-          image.onerror = () => resolve();
+          image.onerror = () => { clearTimeout(timeout); resolve(); };
           image.src = src;
         }),
     ),
@@ -584,10 +582,6 @@ const renderElementsToCanvas = (
         y: bounds.y + bounds.height / 2,
       };
       const image = element.src ? (imageCache.get(element.src) ?? null) : null;
-      const cornerRadius = Math.min(
-        16,
-        Math.min(element.width, element.height) / 6,
-      );
 
       ctx.save();
       ctx.translate(center.x, center.y);
@@ -603,64 +597,103 @@ const renderElementsToCanvas = (
         ctx.translate(-center.x, -center.y);
       }
 
-      ctx.shadowColor = "rgba(15, 23, 42, 0.14)";
-      ctx.shadowBlur = 18;
-      ctx.shadowOffsetY = 6;
-      ctx.fillStyle = toThemeColor(scene.settings.shapeDefaults.fill);
-      drawRoundedRect(
+      paintImageElement(
         ctx,
-        element.x,
-        element.y,
-        element.width,
-        element.height,
-        cornerRadius,
+        element,
+        image,
+        toThemeColor(scene.settings.drawDefaults.canvas),
+        1,
       );
-      ctx.fill();
-
-      ctx.save();
-      drawRoundedRect(
-        ctx,
-        element.x,
-        element.y,
-        element.width,
-        element.height,
-        cornerRadius,
-      );
-      ctx.clip();
-
-      if (
-        image &&
-        image.complete &&
-        image.naturalWidth > 0 &&
-        image.naturalHeight > 0
-      ) {
-        ctx.drawImage(
-          image,
-          element.x,
-          element.y,
-          element.width,
-          element.height,
-        );
-      } else {
-        ctx.fillStyle = toThemeColor("#e6e7e8");
-        ctx.fillRect(element.x, element.y, element.width, element.height);
-      }
-
-      ctx.restore();
-      ctx.shadowColor = "transparent";
-      ctx.strokeStyle = toThemeColor("rgba(15, 23, 42, 0.08)");
-      ctx.lineWidth = 1;
-      drawRoundedRect(
-        ctx,
-        element.x,
-        element.y,
-        element.width,
-        element.height,
-        cornerRadius,
-      );
-      ctx.stroke();
       ctx.globalAlpha = previousAlpha;
 
+      ctx.restore();
+      continue;
+    }
+
+    if (element.type === "sticky") {
+      const bounds = {
+        x: element.x,
+        y: element.y,
+        width: element.width,
+        height: element.height,
+      };
+      const center = {
+        x: bounds.x + bounds.width / 2,
+        y: bounds.y + bounds.height / 2,
+      };
+      ctx.save();
+      ctx.translate(center.x, center.y);
+      ctx.rotate((element.rotation * Math.PI) / 180);
+      ctx.translate(-center.x, -center.y);
+      const previousAlpha = ctx.globalAlpha;
+      ctx.globalAlpha *= elementOpacity;
+      if (element.fillStyle !== "none") {
+        const fillColor = toThemeColor(element.fill);
+        const foldSize = Math.max(10, Math.min(28, Math.min(element.width, element.height) * 0.14));
+        const foldLeft = element.x + element.width - foldSize;
+        const foldRight = element.x + element.width;
+        const foldBottom = element.y + foldSize;
+
+        ctx.fillStyle = fillColor;
+        ctx.shadowColor = "rgba(60, 40, 10, 0.22)";
+        ctx.shadowBlur = 16;
+        ctx.shadowOffsetY = 8;
+        ctx.fillRect(element.x, element.y, element.width, element.height);
+        ctx.shadowColor = "transparent";
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+
+        ctx.beginPath();
+        ctx.moveTo(foldLeft, element.y);
+        ctx.lineTo(foldRight, element.y);
+        ctx.lineTo(foldRight, foldBottom);
+        ctx.closePath();
+        ctx.fillStyle = "rgba(0, 0, 0, 0.14)";
+        ctx.fill();
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(foldLeft, element.y);
+        ctx.lineTo(foldRight, foldBottom);
+        ctx.lineTo(foldLeft, foldBottom);
+        ctx.closePath();
+        ctx.shadowColor = "rgba(0, 0, 0, 0.18)";
+        ctx.shadowBlur = 2;
+        ctx.shadowOffsetX = -1;
+        ctx.shadowOffsetY = 1;
+        ctx.fillStyle = fillColor;
+        ctx.fill();
+        ctx.shadowColor = "transparent";
+        ctx.clip();
+        const foldGradient = ctx.createLinearGradient(foldLeft, foldBottom, foldRight, element.y);
+        foldGradient.addColorStop(0, "rgba(255, 255, 255, 0.32)");
+        foldGradient.addColorStop(0.58, "rgba(0, 0, 0, 0.24)");
+        foldGradient.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = foldGradient;
+        ctx.fillRect(foldLeft, element.y, foldSize, foldSize);
+        ctx.restore();
+      }
+
+      if (element.text.trim().length > 0) {
+        ctx.fillStyle = toThemeColor(element.color);
+        ctx.textAlign = "left";
+        ctx.textBaseline = "alphabetic";
+        drawRichText(
+          ctx,
+          element.text,
+          element.x + 28,
+          element.y + element.fontSize + 26,
+          {
+            fontFamily: element.fontFamily,
+            fontSize: element.fontSize,
+            fontWeight: element.fontWeight,
+            fontStyle: element.fontStyle,
+            textAlign: element.textAlign,
+          },
+        );
+      }
+
+      ctx.globalAlpha = previousAlpha;
       ctx.restore();
       continue;
     }
@@ -721,14 +754,7 @@ const renderElementsToCanvas = (
           );
           ctx.clip();
         } else {
-          drawRoundedRect(
-            ctx,
-            element.x,
-            element.y,
-            element.width,
-            element.height,
-            rectangleRadius,
-          );
+          drawShapePath(ctx, element, rectangleRadius);
           ctx.clip();
         }
 
@@ -772,6 +798,13 @@ const renderElementsToCanvas = (
     }
 
     if (element.type === "svg") {
+      const image = imageCache.get(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(element.svg)}`);
+      if (image) {
+        const cx = element.x + element.width / 2, cy = element.y + element.height / 2;
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(element.rotation * Math.PI / 180); ctx.translate(-cx, -cy);
+        ctx.globalAlpha *= Math.max(0, Math.min(100, element.opacity)) / 100;
+        ctx.drawImage(image, element.x, element.y, element.width, element.height); ctx.restore();
+      }
       continue;
     }
 
@@ -885,6 +918,8 @@ export const exportSceneAsImage = async ({
   if (sourceElements.length === 0) {
     throw new Error("no-elements-to-export");
   }
+
+  await ensureSceneFontshareFonts(sourceElements);
 
   const measurementCanvas = document.createElement("canvas");
   measurementCanvas.width = 1;
@@ -1043,14 +1078,7 @@ export interface ScenePreviewOptions {
   systemPrefersDark?: boolean;
 }
 
-/**
- * Renders a whole scene with the exact same canvas engine the editor and the
- * image exporter use, and returns a PNG data URL.
- *
- * Unlike `exportSceneAsImage` this ignores the current selection (a preview
- * always shows the full project), never downloads anything and returns `null`
- * for empty scenes. Intended for thumbnails and dashboard previews.
- */
+/** Render a complete scene without changing the selection or downloading it. */
 export const generateScenePreviewDataUrl = async ({
   scene,
   maxEdge = 960,
@@ -1059,79 +1087,54 @@ export const generateScenePreviewDataUrl = async ({
   systemPrefersDark = false,
 }: ScenePreviewOptions): Promise<string | null> => {
   const sourceElements = scene.elements;
+  if (sourceElements.length === 0) return null;
 
-  if (sourceElements.length === 0) {
-    return null;
-  }
-
+  await ensureSceneFontshareFonts(sourceElements);
   const measurementCanvas = document.createElement("canvas");
   measurementCanvas.width = 1;
   measurementCanvas.height = 1;
   const measurementCtx = measurementCanvas.getContext("2d");
-
-  if (!measurementCtx) {
-    return null;
-  }
+  if (!measurementCtx) return null;
 
   const boundsList = sourceElements.map((element) =>
     getElementBounds(element, measurementCtx),
   );
-
   const minX = Math.min(...boundsList.map((bounds) => bounds.x));
   const minY = Math.min(...boundsList.map((bounds) => bounds.y));
   const maxX = Math.max(...boundsList.map((bounds) => bounds.x + bounds.width));
-  const maxY = Math.max(
-    ...boundsList.map((bounds) => bounds.y + bounds.height),
-  );
-
+  const maxY = Math.max(...boundsList.map((bounds) => bounds.y + bounds.height));
   const safePadding = clamp(padding, 0, 512);
   const worldX = minX - safePadding;
   const worldY = minY - safePadding;
   const worldWidth = Math.max(1, maxX - minX + safePadding * 2);
   const worldHeight = Math.max(1, maxY - minY + safePadding * 2);
-
   const safeMaxEdge = clamp(maxEdge, 64, 2048);
   const scale = clamp(
     Math.min(safeMaxEdge / worldWidth, safeMaxEdge / worldHeight),
     0.02,
     4,
   );
-
   const width = Math.max(1, Math.ceil(worldWidth * scale));
   const height = Math.max(1, Math.ceil(worldHeight * scale));
-
   const previewCanvas = document.createElement("canvas");
   previewCanvas.width = width;
   previewCanvas.height = height;
-
   const ctx = previewCanvas.getContext("2d");
-
-  if (!ctx) {
-    return null;
-  }
-
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, width, height);
+  if (!ctx) return null;
 
   if (!transparentBackground) {
     ctx.fillStyle = scene.settings.drawDefaults.canvas;
     ctx.fillRect(0, 0, width, height);
   }
-
   ctx.setTransform(scale, 0, 0, scale, -worldX * scale, -worldY * scale);
-
   const imageCache = await buildImageCache(sourceElements);
-  const toThemeColor = createThemeColorResolver(scene, systemPrefersDark);
-  const isDarkMode = getIsDarkMode(scene, systemPrefersDark);
-
   renderElementsToCanvas(
     ctx,
     scene,
     sourceElements,
     imageCache,
-    toThemeColor,
-    isDarkMode,
+    createThemeColorResolver(scene, systemPrefersDark),
+    getIsDarkMode(scene, systemPrefersDark),
   );
-
   return previewCanvas.toDataURL("image/png");
 };

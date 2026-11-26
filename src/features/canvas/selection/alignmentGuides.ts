@@ -98,7 +98,8 @@ const getSnapBounds = (element: SceneElement): Bounds => {
   if (
     element.type === "image" ||
     element.type === "draw" ||
-    element.type === "svg"
+    element.type === "svg" ||
+    element.type === "sticky"
   ) {
     return {
       x: element.x,
